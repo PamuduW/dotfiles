@@ -377,6 +377,8 @@ run_dotfiles() {
 		record_phase 'dotfiles install'
 	fi
 
+	load_dotfiles_environment
+
 	# Always update straight after install, before anything moves on. Never
 	# full-update: that asserts the Agentbot sibling and delegates to
 	# `agentbot full`, so it fails on a Dotfiles-only machine and duplicates the
