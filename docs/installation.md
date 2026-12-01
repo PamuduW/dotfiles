@@ -6,6 +6,10 @@
 curl -fsSL https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh | bash
 ```
 
+After Dotfiles installation, bootstrap loads the new local executables and nvm
+environment before running the first update. Newly installed npm tools are
+available without opening another shell.
+
 After cloning the shared library and before either installer starts, bootstrap
 checks for a valid `GITHUB_TOKEN` in the environment or in the existing private
 token store. It reuses either without prompting. If neither is available and a

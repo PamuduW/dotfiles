@@ -220,6 +220,40 @@ test_dotfiles_update_always_follows_install() (
 	((install_at < update_at))
 )
 
+test_first_update_sees_tools_installed_by_dotfiles() (
+	local selection work
+	for selection in 1 2; do
+		setup_machine "cold-update-$selection"
+		work="$MACHINE/cold-dotfiles"
+		"$REAL_GIT" clone -q "$DOTFILES_REMOTE" "$work" || return 1
+		cat >>"$work/install.sh" <<'EOF'
+mkdir -p "$HOME/.nvm/bin" "$HOME/.local/bin"
+for tool in node npm; do
+	printf '#!/usr/bin/env bash\nprintf "fresh-%s\\n"\n' "$tool" >"$HOME/.nvm/bin/$tool"
+	chmod +x "$HOME/.nvm/bin/$tool"
+done
+printf '#!/usr/bin/env bash\nprintf "fresh-local\\n"\n' >"$HOME/.local/bin/bootstrap-late-tool"
+chmod +x "$HOME/.local/bin/bootstrap-late-tool"
+printf 'PATH="%s:$PATH"\nexport PATH\n' "$HOME/.nvm/bin" >"$HOME/.nvm/nvm.sh"
+EOF
+		cat >>"$work/bin/bin/dotfiles" <<'EOF'
+[[ "$(node --version)" == fresh-node ]] || exit 10
+[[ "$(npm --version)" == fresh-npm ]] || exit 11
+[[ "$(bootstrap-late-tool)" == fresh-local ]] || exit 12
+printf 'fresh-tools-used-during-update\n' >>"$BOOTSTRAP_TEST_LOG"
+EOF
+		"$REAL_GIT" -C "$work" add -A || return 1
+		"$REAL_GIT" -C "$work" -c user.name='Bootstrap Test' -c user.email=bootstrap@example.invalid \
+			commit -q -m 'install tools before the first update' || return 1
+		"$REAL_GIT" -C "$work" push -q origin main || return 1
+		run_bootstrap "$selection" NVM_DIR="$MACHINE/home/.nvm" >"$MACHINE/output" 2>&1 || {
+			cat "$MACHINE/output"
+			return 1
+		}
+		log_has 'fresh-tools-used-during-update' || return 1
+	done
+)
+
 test_full_update_is_never_invoked() (
 	setup_machine no-full-update
 	run_bootstrap 1 >/dev/null 2>&1 || return 1
@@ -742,6 +776,7 @@ expect_success 'both clones, installs, updates, then runs Agentbot' test_both_cl
 expect_success 'Dotfiles only skips every Agentbot step' test_dotfiles_only_skips_every_agentbot_step
 expect_success 'Agentbot only skips Dotfiles and does not ask' test_agentbot_only_skips_dotfiles_and_does_not_ask
 expect_success 'Dotfiles update always follows install' test_dotfiles_update_always_follows_install
+expect_success 'the first update sees tools installed by Dotfiles' test_first_update_sees_tools_installed_by_dotfiles
 expect_success 'full-update is never invoked' test_full_update_is_never_invoked
 expect_success 'sudo is only used to install git' test_sudo_is_only_used_to_install_git
 expect_success 'the run reports a summary and the next command' test_declining_agentbot_exits_cleanly_and_reports_the_command
