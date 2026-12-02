@@ -6,7 +6,20 @@
   syntax-checked before Bash executes them. They remain moving upstream
   channels rather than checksum-pinned artifacts.
 - GitHub-release installers for lazygit and lazydocker verify the selected
-  archive against the release checksum manifest.
+  archive against the exact release checksum manifest. New binaries install
+  under `~/.local/bin` with a receipt containing the version and executable
+  SHA-256. Updates require that receipt to match the regular binary at the
+  managed path and the active command. External, shadowed, symlinked, tampered
+  and unreceipted installations are preserved, including redirected parent
+  directories and legacy copies in
+  `/usr/local/bin`. They are never adopted automatically: the operator must
+  remove or move an external installation deliberately before a fresh managed
+  install. A failed download, version check or activation retains the previous
+  binary and receipt. Failed release lookups report unknown freshness and fail
+  application instead of claiming the installed version is current.
+- The PowerShell GitHub `.deb` fallback verifies GitHub's SHA-256 digest for
+  the exact selected asset and tag before invoking privileged APT. Missing,
+  malformed or mismatching metadata stops installation.
 - Boost, Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy and Infracost install a release asset
   verified against the SHA-256 digest GitHub publishes for it, and only the
   CLI binary. Trivy also publishes Sigstore signatures; they are not checked

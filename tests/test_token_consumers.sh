@@ -264,7 +264,7 @@ EOF
 
 test_release_installers_routed() {
 	local file="$REPO_DIR/scripts/lib/installers/github_release.sh"
-	[[ "$(grep -c 'github_curl -fsSL' "$file")" -eq 4 ]] && assert_sensitive_urls_use_boundary "$file"
+	[[ "$(grep -c 'github_curl -fsSL' "$file")" -eq 2 ]] && assert_sensitive_urls_use_boundary "$file"
 }
 
 test_release_installer_standalone_source_stays_anonymous() {
@@ -272,6 +272,7 @@ test_release_installer_standalone_source_stays_anonymous() {
 	HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" URL_LOG="$url_log" bash -c '
 		set -euo pipefail
 		source "$1/scripts/lib/installers/github_release.sh"
+		lazy_cli_command() { return 1; }
 		github_latest_release_version() { printf "1.2.3\\n"; }
 		_linux_github_arch_suffix() { printf "x86_64\\n"; }
 		log_step() { :; }

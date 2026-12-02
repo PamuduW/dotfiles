@@ -364,10 +364,17 @@ check_lazygit() {
 	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
 		available="—"
 		action="$UPDATE_CHECK_SKIP"
+	elif ! lazy_cli_is_dotfiles_owned lazygit; then
+		available="—"
+		action="$UPDATE_CHECK_EXTERNAL"
 	else
-		latest="$(_github_latest_version jesseduffield/lazygit || true)"
+		if ! latest="$(_github_latest_version jesseduffield/lazygit)"; then
+			latest=''
+		fi
 		available="${latest:-—}"
-		if [[ -n "$latest" ]] && _version_gt "$latest" "$installed"; then
+		if [[ -z "$latest" ]]; then
+			action="$UPDATE_CHECK_UNKNOWN"
+		elif _version_gt "$latest" "$installed"; then
 			action="$UPDATE_CHECK_UPGRADE"
 			upgradable=1
 		else
@@ -379,15 +386,27 @@ check_lazygit() {
 }
 
 upgrade_lazygit() {
-	if ! command -v lazygit >/dev/null 2>&1; then
+	if ! lazy_cli_command lazygit >/dev/null 2>&1; then
 		log_skip "lazygit not installed"
+		upgrade_result_set skipped
+		return 0
+	fi
+	if ! lazy_cli_is_dotfiles_owned lazygit; then
+		log_skip "lazygit is externally managed; preserving it"
 		upgrade_result_set skipped
 		return 0
 	fi
 	local installed latest
 	installed="$(lazygit_installed_version)"
-	latest="$(_github_latest_version jesseduffield/lazygit || true)"
-	if [[ -n "$latest" && -n "$installed" ]] && _version_gt "$latest" "$installed"; then
+	if ! latest="$(_github_latest_version jesseduffield/lazygit)"; then
+		latest=''
+	fi
+	if [[ -z "$latest" ]]; then
+		log_warn "Could not check the latest lazygit release; preserving the installed binary"
+		upgrade_result_set failed
+		return 1
+	fi
+	if [[ -n "$installed" ]] && _version_gt "$latest" "$installed"; then
 		install_lazygit_from_github || return $?
 		upgrade_result_set updated
 	else
@@ -417,10 +436,17 @@ check_lazydocker() {
 	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
 		available="—"
 		action="$UPDATE_CHECK_SKIP"
+	elif ! lazy_cli_is_dotfiles_owned lazydocker; then
+		available="—"
+		action="$UPDATE_CHECK_EXTERNAL"
 	else
-		latest="$(_github_latest_version jesseduffield/lazydocker || true)"
+		if ! latest="$(_github_latest_version jesseduffield/lazydocker)"; then
+			latest=''
+		fi
 		available="${latest:-—}"
-		if [[ -n "$latest" ]] && _version_gt "$latest" "$installed"; then
+		if [[ -z "$latest" ]]; then
+			action="$UPDATE_CHECK_UNKNOWN"
+		elif _version_gt "$latest" "$installed"; then
 			action="$UPDATE_CHECK_UPGRADE"
 			upgradable=1
 		else
@@ -432,15 +458,27 @@ check_lazydocker() {
 }
 
 upgrade_lazydocker() {
-	if ! command -v lazydocker >/dev/null 2>&1; then
+	if ! lazy_cli_command lazydocker >/dev/null 2>&1; then
 		log_skip "lazydocker not installed"
+		upgrade_result_set skipped
+		return 0
+	fi
+	if ! lazy_cli_is_dotfiles_owned lazydocker; then
+		log_skip "lazydocker is externally managed; preserving it"
 		upgrade_result_set skipped
 		return 0
 	fi
 	local installed latest
 	installed="$(lazydocker_installed_version)"
-	latest="$(_github_latest_version jesseduffield/lazydocker || true)"
-	if [[ -n "$latest" && -n "$installed" ]] && _version_gt "$latest" "$installed"; then
+	if ! latest="$(_github_latest_version jesseduffield/lazydocker)"; then
+		latest=''
+	fi
+	if [[ -z "$latest" ]]; then
+		log_warn "Could not check the latest lazydocker release; preserving the installed binary"
+		upgrade_result_set failed
+		return 1
+	fi
+	if [[ -n "$installed" ]] && _version_gt "$latest" "$installed"; then
 		install_lazydocker_from_github || return $?
 		upgrade_result_set updated
 	else

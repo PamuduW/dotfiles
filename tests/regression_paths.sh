@@ -124,6 +124,7 @@ test_failed_github_release_install_cleans_up_without_unbound_variable() {
 	output="$(TEST_TMPDIR="$1" bash -c '
 		set -euo pipefail
 		source "$2/scripts/lib/installers/github_release.sh"
+		lazy_cli_command() { return 1; }
 		github_latest_release_version() { printf "1.2.3\\n"; }
 		_linux_github_arch_suffix() { printf "x86_64\\n"; }
 		log_step() { :; }
@@ -163,6 +164,7 @@ test_lazygit_uses_current_lowercase_linux_release_asset() {
 	URL_LOG="$url_log" bash -c '
 		set -euo pipefail
 		source "$1/scripts/lib/installers/github_release.sh"
+		lazy_cli_command() { return 1; }
 		github_latest_release_version() { printf "1.2.3\\n"; }
 		_linux_github_arch_suffix() { printf "x86_64\\n"; }
 		log_step() { :; }

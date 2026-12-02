@@ -25,7 +25,11 @@ github_curl() (
 )
 
 github_api_release_json() {
-	local repo="$1" tmp_file curl_error
+	local repo="$1" tag="${2:-}" endpoint=latest tmp_file curl_error
+	if [[ -n "$tag" ]]; then
+		[[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || return 1
+		endpoint="tags/$tag"
+	fi
 
 	tmp_file="$(mktemp)" || return 1
 
@@ -36,7 +40,7 @@ github_api_release_json() {
 		--retry-delay 1 \
 		-H "Accept: application/vnd.github+json" \
 		-H "User-Agent: dotfiles-bootstrap" \
-		"https://api.github.com/repos/${repo}/releases/latest" -o "$tmp_file" 2>&1)"; then
+		"https://api.github.com/repos/${repo}/releases/${endpoint}" -o "$tmp_file" 2>&1)"; then
 		rm -f "$tmp_file"
 		echo "GitHub Releases API request failed for ${repo}." >&2
 		if [[ "$curl_error" == *"403"* || "$curl_error" == *"429"* ]]; then
@@ -52,27 +56,32 @@ github_api_release_json() {
 }
 
 # Prints the SHA-256 digest published by GitHub for a named release asset.
+# An optional third argument pins the tag and validates the response tag.
 # GitHub exposes this as "sha256:<hex>" in the releases API.  Callers must
 # fail closed when no digest is available rather than trusting an unchecked
 # binary download.
 github_release_asset_sha256() {
-	local repo="$1" asset_name="$2" json
+	local repo="$1" asset_name="$2" tag="${3:-}" json
 
 	command -v python3 >/dev/null 2>&1 || return 1
-	json="$(github_api_release_json "$repo")" || return 1
+	json="$(github_api_release_json "$repo" "$tag")" || return 1
 	python3 -c '
 import json
+import re
 import sys
 
-asset_name = sys.argv[1]
-for asset in json.load(sys.stdin).get("assets", []):
+release = json.load(sys.stdin)
+asset_name, tag = sys.argv[1:]
+if tag and release.get("tag_name") != tag:
+    raise SystemExit(1)
+for asset in release.get("assets", []):
     if asset.get("name") == asset_name:
         digest = asset.get("digest", "")
-        if digest.startswith("sha256:") and len(digest) == 71:
-            print(digest[len("sha256:"):])
+        if re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+            print(digest[len("sha256:"):].lower())
             raise SystemExit(0)
 raise SystemExit(1)
-' "$asset_name" <<<"$json"
+' "$asset_name" "$tag" <<<"$json"
 }
 
 # Prints tag without leading "v" (e.g. v1.400 -> 1.400).

@@ -194,6 +194,11 @@ Start menu or by running `obsidian`). The install is skipped when the session ha
 no GUI display, and an Obsidian installed another way is left alone. Full update
 keeps it current once it is installed.
 
+Lazygit and lazydocker install in `~/.local/bin`. Updates require a matching
+Dotfiles checksum receipt; existing installations elsewhere, including legacy
+`/usr/local/bin` copies, are preserved. To switch to a managed installation,
+first remove or move the old copy yourself, then reinstall from the menu.
+
 The Antigravity CLI (`agy`) installs from the release manifest its own
 installer reads, verified against the SHA-512 digest in that manifest. Dotfiles
 does not run the vendor one-liner or `agy install`: both append a PATH export

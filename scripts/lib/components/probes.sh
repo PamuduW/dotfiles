@@ -349,7 +349,7 @@ _component_probe_stream() (
 
 # --- Generic "is this CLI installed, and at what version?" probe ---
 #
-# Nine components differ only in the binary name, an optional ~/.local/bin
+# These components differ only in the binary name, an optional ~/.local/bin
 # fallback, whether nvm must be loaded first, the version arguments, and an
 # optional version-extraction regex. _comp_probe_version holds that shape once;
 # _COMP_VERSION_PROBES is the data. The two label columns are separate because
@@ -368,8 +368,6 @@ _COMP_VERSION_PROBES=(
 	'nodejs|node|node|node|--version||node |nvm'
 	'direnv|direnv|direnv|direnv|version|||'
 	'docker|docker|docker|docker|--version|||'
-	'lazygit|lazygit|lazygit|lazygit|--version|[0-9]+\.[0-9]+\.[0-9]+||'
-	'lazydocker|lazydocker|lazydocker|lazydocker|--version|[0-9]+\.[0-9]+\.[0-9]+||'
 	'cursor_cli|cursor/agent|cursor cli|agent cursor|--version|||'
 	'claude_cli|claude|claude cli|claude|--version|||'
 	'antigravity_cli|agy|antigravity cli|agy|--version|[0-9]+\.[0-9]+\.[0-9]+||'
@@ -1207,3 +1205,16 @@ print_install_summary() {
 	echo ""
 	_install_closing_lines "$ok_count" "$miss_count"
 }
+
+_comp_probe_lazy_cli() {
+	local binary="$1" path='' ver='' rc=0 found=0 owned=0
+	if path="$(lazy_cli_command "$binary" 2>/dev/null)"; then
+		found=1
+		_comp_probe_capture ver "${COMP_PROBE_TIMEOUT_SECONDS:-3}" "$path" --version || rc=$?
+		lazy_cli_is_dotfiles_owned "$binary" && owned=1
+	fi
+	comp_classify owned_cli "$binary" "$binary" ' (Dotfiles managed)' ' (external)' \
+		"$found" "$rc" "$ver" "$path" "$owned"
+}
+_comp_probe_lazygit() { _comp_probe_lazy_cli lazygit; }
+_comp_probe_lazydocker() { _comp_probe_lazy_cli lazydocker; }
