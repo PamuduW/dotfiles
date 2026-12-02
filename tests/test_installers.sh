@@ -836,6 +836,7 @@ test_remote_shell_installer_fails_closed() (
 )
 
 test_release_manifest_must_name_the_selected_archive() (
+	lazy_cli_command() { return 1; }
 	local calls="$TEST_HARNESS_ROOT/release-installer.calls"
 	: >"$calls"
 	github_latest_release_version() { printf '1.2.3\n'; }

@@ -266,7 +266,7 @@ install_powershell_from_github() {
 		echo "  curl required for the PowerShell fallback install." >&2
 		return 1
 	}
-	local ver tmp arch deb
+	local ver tmp arch deb expected actual
 	ver="$(github_latest_release_version PowerShell/PowerShell)" || {
 		echo "  Could not determine the latest PowerShell release." >&2
 		return 1
@@ -287,6 +287,16 @@ install_powershell_from_github() {
 	log_step "Install PowerShell ${ver} from the upstream release"
 	github_curl -fsSL -o "$tmp/$deb" \
 		"https://github.com/PowerShell/PowerShell/releases/download/v${ver}/${deb}" || return $?
+	expected="$(github_release_asset_sha256 PowerShell/PowerShell "$deb" "v$ver")" || {
+		echo "  Could not verify the selected PowerShell release digest; refusing installation." >&2
+		return 1
+	}
+	[[ "$expected" =~ ^[0-9a-f]{64}$ ]] || return 1
+	actual="$(sha256sum "$tmp/$deb" | cut -d' ' -f1)" || return 1
+	[[ "$actual" == "$expected" ]] || {
+		echo "  PowerShell SHA-256 verification failed; refusing installation." >&2
+		return 1
+	}
 	# apt resolves the package's own dependencies; dpkg alone would not.
 	_run_quiet_command 'PowerShell package install' \
 		sudo apt-get -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 install -y "$tmp/$deb" || return $?

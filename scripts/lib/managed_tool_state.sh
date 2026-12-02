@@ -423,3 +423,44 @@ npm_cli_is_dotfiles_owned() {
 	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
 	[[ "$(<"$stamp")" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
 }
+
+# Lazy release binaries use a checksum receipt, never a version-only stamp.
+lazy_cli_install_path() {
+	printf '%s\n' "$HOME/.local/bin/$1"
+}
+
+lazy_cli_management_receipt() {
+	printf '%s\n' "$HOME/.local/share/dotfiles/$1.receipt"
+}
+
+lazy_cli_command() {
+	local binary="$1" path
+	if path="$(command -v "$binary" 2>/dev/null)"; then
+		printf '%s\n' "$path"
+	elif [[ -x "$(lazy_cli_install_path "$binary")" ]]; then
+		lazy_cli_install_path "$binary"
+	else
+		return 1
+	fi
+}
+
+lazy_cli_paths_are_unredirected() {
+	local path
+	for path in "$(lazy_cli_install_path "$1")" "$(lazy_cli_management_receipt "$1")"; do
+		[[ "$(readlink -m -- "$path")" == "$path" ]] || return 1
+	done
+}
+
+lazy_cli_is_dotfiles_owned() {
+	local binary="$1" path receipt contents expected actual
+	lazy_cli_paths_are_unredirected "$binary" || return 1
+	path="$(lazy_cli_command "$binary")" || return 1
+	[[ "$path" == "$(lazy_cli_install_path "$binary")" && -f "$path" && ! -L "$path" ]] || return 1
+	receipt="$(lazy_cli_management_receipt "$binary")"
+	[[ -f "$receipt" && ! -L "$receipt" ]] || return 1
+	contents="$(<"$receipt")"
+	[[ "$contents" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?\|[0-9a-f]{64}$ ]] || return 1
+	expected="${contents##*|}"
+	actual="$(sha256sum -- "$path")" || return 1
+	[[ "${actual%% *}" == "$expected" ]]
+}

@@ -6,100 +6,68 @@ if ! declare -F github_curl >/dev/null; then
 	source "$_GITHUB_RELEASE_LIB_DIR/github_api.sh"
 fi
 
-install_lazygit_from_github() {
-	command -v curl >/dev/null 2>&1 || {
-		echo "  curl required for lazygit install." >&2
-		return 1
-	}
-	command -v tar >/dev/null 2>&1 || {
-		echo "  tar required for lazygit install." >&2
-		return 1
-	}
+# shellcheck source=scripts/lib/managed_tool_state.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+# shellcheck source=scripts/lib/installers/activation.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
+# shellcheck source=scripts/lib/tool_resolve.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tool_resolve.sh"
 
-	log_step "Install lazygit from GitHub releases"
-	local ver tmp
-	ver="$(github_latest_release_version jesseduffield/lazygit)" || {
-		echo "  Could not determine lazygit version." >&2
+_install_lazy_from_github() {
+	local binary="$1" platform="$2" ver tmp required arch_suffix tarball install_path receipt candidate digest
+	install_path="$(lazy_cli_install_path "$binary")"
+	receipt="$(lazy_cli_management_receipt "$binary")"
+	lazy_cli_paths_are_unredirected "$binary" || {
+		log_warn "$binary managed paths are redirected; refusing installation"
 		return 1
 	}
-
-	tmp="$(mktemp -d)"
+	if lazy_cli_command "$binary" >/dev/null 2>&1 || [[ -e "$install_path" || -L "$install_path" ]]; then
+		lazy_cli_is_dotfiles_owned "$binary" || {
+			log_warn "$binary exists outside verified Dotfiles ownership; preserving it"
+			return 1
+		}
+	fi
+	for required in curl tar sha256sum; do
+		command -v "$required" >/dev/null 2>&1 || return 1
+	done
+	log_step "Install $binary from GitHub releases"
+	ver="$(github_latest_release_version "jesseduffield/$binary")" || {
+		echo "  Could not determine $binary version." >&2
+		return 1
+	}
+	[[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]] || return 1
+	tmp="$(mktemp -d)" || return 1
 	# shellcheck disable=SC2064  # Capture this invocation's temp path now for RETURN cleanup.
 	trap "rm -rf -- '$tmp'; trap - RETURN" RETURN
-	local arch_suffix tarball
 	arch_suffix="$(_linux_github_arch_suffix)" || return 1
-	tarball="lazygit_${ver}_linux_${arch_suffix}.tar.gz"
+	tarball="${binary}_${ver}_${platform}_${arch_suffix}.tar.gz"
 	github_curl -fsSL -o "$tmp/$tarball" \
-		"https://github.com/jesseduffield/lazygit/releases/download/v${ver}/${tarball}" || return $?
+		"https://github.com/jesseduffield/${binary}/releases/download/v${ver}/${tarball}" || return $?
 	github_curl -fsSL -o "$tmp/checksums.txt" \
-		"https://github.com/jesseduffield/lazygit/releases/download/v${ver}/checksums.txt" || return $?
-	awk -v file="$tarball" '$2 == file || $2 == "*" file { found=1 } END { exit !found }' "$tmp/checksums.txt" || {
-		echo "  lazygit checksum manifest does not contain $tarball." >&2
+		"https://github.com/jesseduffield/${binary}/releases/download/v${ver}/checksums.txt" || return $?
+	digest="$(awk -v file="$tarball" '$2 == file || $2 == "*" file { print $1 }' "$tmp/checksums.txt")"
+	[[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]] || {
+		echo "  $binary checksum manifest does not identify $tarball unambiguously." >&2
 		return 1
 	}
-	# The per-file "OK" is the checksum tool talking to itself; the run says
-	# what it installed in its own words. A failure still prints everything.
-	# shellcheck disable=SC2016  # $1 is the inner shell's argument, not ours.
-	if ! _run_quiet_command "checksum verification" \
-		bash -c 'cd "$1" && sha256sum --check --ignore-missing checksums.txt' _ "$tmp"; then
-		echo "  lazygit checksum verification failed." >&2
+	[[ "$(sha256sum "$tmp/$tarball" | cut -d' ' -f1)" == "${digest,,}" ]] || {
+		echo "  $binary checksum verification failed." >&2
+		return 1
+	}
+	tar -C "$tmp" -xzf "$tmp/$tarball" "$binary" || return $?
+	[[ -f "$tmp/$binary" && ! -L "$tmp/$binary" ]] || return 1
+	install -d -m 0755 "$(dirname -- "$install_path")" || return $?
+	candidate="$(mktemp "$(dirname -- "$install_path")/.${binary}.candidate.XXXXXX")" || return 1
+	if ! install -m 0755 "$tmp/$binary" "$candidate" || ! tool_reports_version "$ver" "$candidate" --version; then
+		rm -f -- "$candidate"
 		return 1
 	fi
-	tar -C "$tmp" -xzf "$tmp/$tarball" lazygit || return $?
-	sudo install -m 0755 "$tmp/lazygit" /usr/local/bin/lazygit || return $?
-	rm -rf "$tmp"
+	digest="$(sha256sum "$candidate" | cut -d' ' -f1)"
+	activate_managed_install "$candidate" "$install_path" "" "$receipt" "" "v${ver}|${digest}" || return $?
+	rm -rf -- "$tmp"
 	trap - RETURN
-	log_ok "lazygit v${ver} installed"
+	log_ok "$binary v${ver} installed at $install_path"
 }
 
-install_lazydocker_from_github() {
-	command -v curl >/dev/null 2>&1 || {
-		echo "  curl required for lazydocker install." >&2
-		return 1
-	}
-	command -v tar >/dev/null 2>&1 || {
-		echo "  tar required for lazydocker install." >&2
-		return 1
-	}
-
-	log_step "Install lazydocker from GitHub releases"
-	local ver tmp
-	ver="$(github_latest_release_version jesseduffield/lazydocker)" || {
-		echo "  Could not determine lazydocker version." >&2
-		return 1
-	}
-
-	tmp="$(mktemp -d)"
-	# shellcheck disable=SC2064  # Capture this invocation's temp path now for RETURN cleanup.
-	trap "rm -rf -- '$tmp'; trap - RETURN" RETURN
-	local arch_suffix tarball
-	arch_suffix="$(_linux_github_arch_suffix)" || return 1
-	tarball="lazydocker_${ver}_Linux_${arch_suffix}.tar.gz"
-	github_curl -fsSL -o "$tmp/$tarball" \
-		"https://github.com/jesseduffield/lazydocker/releases/download/v${ver}/${tarball}" || return $?
-	github_curl -fsSL -o "$tmp/checksums.txt" \
-		"https://github.com/jesseduffield/lazydocker/releases/download/v${ver}/checksums.txt" || return $?
-	awk -v file="$tarball" '$2 == file || $2 == "*" file { found=1 } END { exit !found }' "$tmp/checksums.txt" || {
-		echo "  lazydocker checksum manifest does not contain $tarball." >&2
-		return 1
-	}
-	# The per-file "OK" is the checksum tool talking to itself; the run says
-	# what it installed in its own words. A failure still prints everything.
-	# shellcheck disable=SC2016  # $1 is the inner shell's argument, not ours.
-	if ! _run_quiet_command "checksum verification" \
-		bash -c 'cd "$1" && sha256sum --check --ignore-missing checksums.txt' _ "$tmp"; then
-		echo "  lazydocker checksum verification failed." >&2
-		return 1
-	fi
-	# Only the binary, as lazygit does: nothing else in the archive is used, so
-	# no other member is written, wherever its path points.
-	tar -C "$tmp" -xzf "$tmp/$tarball" lazydocker || return $?
-	[[ -f "$tmp/lazydocker" ]] || {
-		echo "  lazydocker archive did not contain the expected executable." >&2
-		return 1
-	}
-	sudo install -m 0755 "$tmp/lazydocker" /usr/local/bin/lazydocker || return $?
-	rm -rf "$tmp"
-	trap - RETURN
-	log_ok "lazydocker v${ver} installed"
-}
+install_lazygit_from_github() { _install_lazy_from_github lazygit linux; }
+install_lazydocker_from_github() { _install_lazy_from_github lazydocker Linux; }
