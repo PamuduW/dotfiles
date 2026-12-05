@@ -80,7 +80,9 @@ jobs:
           set -euo pipefail
           # Exercise one explicitly selected component without an interactive menu.
           sudo -u op -H setsid --wait timeout --kill-after=10s 1200 \
-            env NO_COLOR=1 BOOTSTRAP_SELECTION=2 DOTFILES_COMPONENTS=git_credential \
+            env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME \
+            -u XDG_CACHE_HOME -u XDG_RUNTIME_DIR \
+            NO_COLOR=1 BOOTSTRAP_SELECTION=2 DOTFILES_COMPONENTS=git_credential \
             bash /home/op/bootstrap.sh </dev/null | tee bootstrap.log
           # Partial phases can return zero to let bootstrap continue. Require both
           # successful phase receipts for this smoke run.

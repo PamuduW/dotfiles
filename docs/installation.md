@@ -127,8 +127,10 @@ and the summary and log location still reach the operator.
 
 ## Non-interactive setup
 
-Without a TTY on standard input, `./install.sh` defaults to initial setup and
-does not open the menu. Limit the selection with stable component keys:
+Without a controlling terminal, `./install.sh` defaults to initial setup and
+does not open the menu. It prints the execution plan to standard output, so
+headless runs can retain it in their logs. Limit the selection with stable
+component keys:
 
 ```bash
 DOTFILES_COMPONENTS=system_packages,dotfiles ./install.sh --install
