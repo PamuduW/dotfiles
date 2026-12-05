@@ -78,7 +78,7 @@ run_initial_setup_flow() {
 		apply_dotfiles_components_env
 		_apply_noninteractive_git_defaults
 		_run_setup_header
-		show_plan
+		DOTFILES_TTY_OUT_FD=1 show_plan
 		run_install
 		return $?
 	fi

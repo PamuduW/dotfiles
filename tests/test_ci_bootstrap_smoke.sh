@@ -34,3 +34,23 @@ if (cd "$tmp" && SMOKE_RC=0 SMOKE_SUFFIX=' (some steps need attention)' bash -e 
 	printf 'partial bootstrap summary was accepted\n' >&2
 	exit 1
 fi
+
+# Pass the workflow's env command through to a fake bootstrap, without sudo.
+cat >"$tmp/bootstrap.sh" <<'SH'
+set -euo pipefail
+for name in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR; do
+	[[ ! -v "$name" ]] || exit 27
+done
+printf '  0m 02s    dotfiles install\n  0m 03s    dotfiles update\n'
+SH
+export SMOKE_FIXTURE="$tmp"
+sudo() {
+	while [[ $# -gt 0 && "$1" != env ]]; do shift; done
+	[[ $# -gt 0 ]] || return 1
+	local -a command=("$@")
+	command[${#command[@]} - 1]="$SMOKE_FIXTURE/bootstrap.sh"
+	"${command[@]}"
+}
+export -f sudo
+(cd "$tmp" && XDG_CONFIG_HOME=runner XDG_DATA_HOME=runner XDG_STATE_HOME=runner \
+	XDG_CACHE_HOME=runner XDG_RUNTIME_DIR=runner bash -e "$tmp/step") >/dev/null

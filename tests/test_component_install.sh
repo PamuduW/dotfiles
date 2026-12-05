@@ -44,6 +44,39 @@ test_noninteractive_install_propagates_install_failure() (
 	[[ "$rc" -eq 31 ]]
 )
 
+test_noninteractive_install_renders_plan_without_controlling_terminal() (
+	local case_dir="$TEST_HARNESS_ROOT/headless-plan"
+	mkdir -p "$case_dir/home"
+	env REPO_DIR="$REPO_DIR" CASE_DIR="$case_dir" HOME="$case_dir/home" \
+		NO_COLOR=1 DOTFILES_COMPONENTS=git_credential \
+		setsid --wait bash -euo pipefail -c '
+			printf "output before setup\n"
+			DOTFILES_SOURCE_ONLY=1 source "$REPO_DIR/scripts/install.sh"
+			[[ "$DOTFILES_INTERACTIVE_TTY" == false ]]
+			LOG_FILE="$CASE_DIR/setup.log"
+			start_action_log() { :; }
+			_dotfiles_install_repo_gate() { :; }
+			run_install() {
+				local key
+				local -a selected=()
+				for key in "${COMP_KEYS[@]}"; do
+					is_on "$key" && selected+=("$key")
+				done
+				[[ "${selected[*]}" == git_credential ]]
+				printf "selected component reached installation\n"
+			}
+			run_initial_setup_flow
+		' </dev/null >"$case_dir/output" 2>&1 || return 1
+	grep -Fq 'output before setup' "$case_dir/output" || return 1
+	grep -Fq 'WSL Dotfiles setup' "$case_dir/output" || return 1
+	grep -Fq 'Log file:' "$case_dir/output" || return 1
+	grep -Fq '=== Execution plan ===' "$case_dir/output" || return 1
+	local plan_line install_line
+	plan_line="$(grep -nF '=== Execution plan ===' "$case_dir/output" | cut -d: -f1)"
+	install_line="$(grep -nF 'selected component reached installation' "$case_dir/output" | cut -d: -f1)"
+	[[ -n "$install_line" && "$plan_line" -lt "$install_line" ]]
+)
+
 test_selected_component_install_failures_propagate() (
 	install_graphify_cli() { return 23; }
 	set +e
@@ -241,6 +274,7 @@ check 'forced reinstall is a flag, not an ambient variable' test_force_reinstall
 check 'every component has an installer' test_every_component_has_an_installer
 check 'non-interactive install runs the repository gate before setup' test_noninteractive_install_runs_repository_gate_first
 check 'non-interactive install propagates component installation failure' test_noninteractive_install_propagates_install_failure
+check 'non-interactive install renders the real plan without a controlling terminal' test_noninteractive_install_renders_plan_without_controlling_terminal
 check 'selected component installer failures propagate to the orchestrator' test_selected_component_install_failures_propagate
 check 'multi-step component installers preserve the first required failure' test_multi_step_component_installers_preserve_first_failure
 test_repository_update_can_be_pre_authorized() (
