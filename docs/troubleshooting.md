@@ -34,8 +34,8 @@ membership.
 
 ## Portainer
 
-Portainer is deliberately stopped after fresh installation or managed-image
-replacement. Start and stop it with:
+Portainer starts out stopped. A managed replacement preserves whether the
+previous container was running. Start and stop it with:
 
 ```bash
 dpot
@@ -43,8 +43,9 @@ dpotstop
 ```
 
 Automatic replacement is refused when storage, socket, port, or restart-policy
-layout is custom. Review that container manually; Dotfiles will not discard its
-configuration.
+layout is custom. Each managed port has one binding with its original port
+number and an unspecified host IP. Loopback-only bindings, additional host
+addresses and extra published ports require manual updates.
 
 ## Codex ownership conflicts
 

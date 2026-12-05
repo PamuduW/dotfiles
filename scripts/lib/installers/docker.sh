@@ -39,7 +39,7 @@ configure_docker_daemon() {
 
 	# Do not replace a user's daemon configuration. Merge only our logging
 	# defaults, preserve unrelated keys, and refuse conflicting log settings.
-	if sudo python3 - "$source_file" "$tmp_file" <<'PY'; then
+	if sudo python3 - "$source_file" "$tmp_file" <<'PY'
 import json
 import sys
 
@@ -79,6 +79,7 @@ with open(destination, "w", encoding="utf-8") as handle:
     json.dump(config, handle, indent=2, sort_keys=True)
     handle.write("\n")
 PY
+	then
 		:
 	else
 		merge_status=$?
@@ -345,16 +346,16 @@ _create_stopped_portainer() {
 # group was told its container had a custom layout -- a claim about the
 # container made without being able to look at it.
 _portainer_has_managed_layout() {
-	local data_mount socket_mount port_8000 port_9443 restart_policy
+	local data_mount socket_mount bindings restart_policy
 	data_mount="$(run_docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}:{{.Name}}{{end}}{{end}}' portainer)" || return 2
 	socket_mount="$(run_docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}{{.Type}}:{{.Source}}{{end}}{{end}}' portainer)" || return 2
-	port_8000="$(run_docker inspect --format '{{with index .HostConfig.PortBindings "8000/tcp"}}{{(index . 0).HostPort}}{{end}}' portainer)" || return 2
-	port_9443="$(run_docker inspect --format '{{with index .HostConfig.PortBindings "9443/tcp"}}{{(index . 0).HostPort}}{{end}}' portainer)" || return 2
+	# shellcheck disable=SC2016  # Docker evaluates these Go template variables.
+	bindings="$(run_docker inspect --format '{{range $port, $bindings := .HostConfig.PortBindings}}{{$port}}={{range $bindings}}{{.HostIp}}:{{.HostPort}},{{end}};{{end}}' portainer)" || return 2
 	restart_policy="$(run_docker inspect --format '{{.HostConfig.RestartPolicy.Name}}' portainer)" || return 2
 
 	[[ "$data_mount" == 'volume:portainer_data' &&
 		"$socket_mount" == 'bind:/var/run/docker.sock' &&
-		"$port_8000" == 8000 && "$port_9443" == 9443 &&
+		"$bindings" == '8000/tcp=:8000,;9443/tcp=:9443,;' &&
 		"$restart_policy" == 'unless-stopped' ]]
 }
 

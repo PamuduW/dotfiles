@@ -111,8 +111,8 @@ test_read_only_cli_commands_do_not_load_mutating_modules() (
 		trace="$TEST_HARNESS_ROOT/${command}.source-trace"
 		NO_COLOR=1 COMP_PROBE_TIMEOUT_SECONDS=0.2 \
 			bash -x "$REPO_DIR/bin/bin/dotfiles" "$command" >/dev/null 2>"$trace" || {
-			[[ "$command" == status ]] || return 1
-		}
+				[[ "$command" == status ]] || return 1
+			}
 		! rg -n '^\+ source .*/scripts/lib/(update[^/]*|updates/|full_update|installers/)' "$trace" || return 1
 	done
 )
@@ -140,7 +140,8 @@ test_repository_has_one_validation_entrypoint_and_ci() (
 	# job with its own install step used to break this by leaving the first
 	# line's last tool followed by a newline rather than a space.
 	install_step="$(grep 'apt-get install' "$REPO_DIR/.github/workflows/validate.yml")"
-	for tool in shellcheck shfmt ripgrep; do
+	rg -q 'fetch-shfmt.sh' "$REPO_DIR/.github/workflows/validate.yml"
+	for tool in shellcheck ripgrep; do
 		grep -qw -- "$tool" <<<"$install_step" || return 1
 	done
 )

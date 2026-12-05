@@ -1,15 +1,14 @@
 # shellcheck shell=bash
 # --- Node.js (nvm) — opt-in ---
+_nvm_default_version() {
+	local version
+	version="$(nvm version default 2>/dev/null)" && [[ "$version" =~ ^v[0-9]+(\.[0-9]+){2}$ ]] || return 1
+	printf '%s\n' "${version#v}"
+}
+
 node_installed_version() {
 	_load_nvm
-	if command -v nvm >/dev/null 2>&1; then
-		local default_version
-		default_version="$(nvm version default 2>/dev/null || true)"
-		if [[ "$default_version" =~ ^v[0-9]+(\.[0-9]+){2}$ ]]; then
-			printf '%s\n' "${default_version#v}"
-			return 0
-		fi
-	fi
+	_nvm_default_version && return 0
 	if command -v node >/dev/null 2>&1; then
 		node --version 2>/dev/null | tr -d 'v'
 	else
@@ -27,30 +26,17 @@ node_lts_version() {
 }
 
 check_node() {
-	local installed available action upgradable=0
-	installed="$(node_installed_version)"
-	available="$(node_lts_version)"
-	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
-		action="$UPDATE_CHECK_SKIP"
-	elif [[ "$available" != "—" ]] && _version_gt "$available" "$installed"; then
-		action="$UPDATE_CHECK_UPGRADE"
-		upgradable=1
-	else
-		action="$UPDATE_CHECK_CURRENT"
-	fi
-	printf '%s|%s|%s|%s\n' "Node.js (nvm)" "$installed" "$available" "$action"
-	[[ $upgradable -eq 1 ]]
+	_version_check_row "Node.js (nvm)" "$(node_installed_version)" "$(node_lts_version)"
 }
 
 upgrade_node() {
 	local before after
 	_load_nvm
-	if ! command -v nvm >/dev/null 2>&1; then
-		log_skip "nvm is not installed; skipping the Node.js upgrade"
+	if ! before="$(_nvm_default_version)"; then
+		log_skip "No installed nvm default; skipping the Node.js upgrade"
 		upgrade_result_set skipped
 		return 0
 	fi
-	before="$(node_installed_version)" || before="$NOT_INSTALLED"
 	_run_quiet_command 'nvm install --lts' nvm install --lts || return $?
 	_run_quiet_command 'nvm alias default' nvm alias --no-colors default 'lts/*' || return $?
 	after="$(node_installed_version)" || return $?
@@ -82,19 +68,7 @@ npm_available_version() {
 }
 
 check_npm() {
-	local installed available action upgradable=0
-	installed="$(npm_installed_version)"
-	available="$(npm_available_version)"
-	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
-		action="$UPDATE_CHECK_SKIP"
-	elif [[ "$available" != "—" ]] && _version_gt "$available" "$installed"; then
-		action="$UPDATE_CHECK_UPGRADE"
-		upgradable=1
-	else
-		action="$UPDATE_CHECK_CURRENT"
-	fi
-	printf '%s|%s|%s|%s\n' "npm" "$installed" "$available" "$action"
-	[[ $upgradable -eq 1 ]]
+	_version_check_row "npm" "$(npm_installed_version)" "$(npm_available_version)"
 }
 
 npm_version_token_is_safe() {
@@ -110,11 +84,18 @@ npm_version_reached() {
 	[[ "$observed" == "$target" ]] || _version_gt "$observed" "$target"
 }
 
+_npm_is_nvm_managed() {
+	local node_path
+	node_path="$(nvm which current 2>/dev/null)" || return 1
+	[[ -n "${NVM_DIR:-}" && "$node_path" == "$NVM_DIR"/versions/node/*/bin/node &&
+		"$(command -v npm)" == "${node_path%/*}/npm" ]]
+}
+
 upgrade_npm() {
 	local target="${1:-}" nvm_rc=0 fallback_rc=0
 	_load_nvm
-	if ! command -v nvm >/dev/null 2>&1; then
-		log_skip "nvm is not installed; skipping the npm upgrade"
+	if ! _npm_is_nvm_managed; then
+		log_skip "No active nvm-managed npm; skipping the npm upgrade"
 		upgrade_result_set skipped
 		return 0
 	fi
@@ -176,10 +157,12 @@ _asdf_available() {
 
 go_installed_version() {
 	if _asdf_available; then
-		local ver
-		ver="$(asdf current golang 2>/dev/null | awk '$1=="golang" {print $2; exit}')"
-		if [[ -n "$ver" ]]; then
-			echo "$ver"
+		local current versions_file="$HOME/${ASDF_DEFAULT_TOOL_VERSIONS_FILENAME:-.tool-versions}"
+		# set -u edits this file. A project or environment override, or an
+		# uninstalled configured version, must not create a new home selection.
+		if current="$(cd -- "$HOME" && asdf current golang 2>/dev/null)" &&
+			[[ "$current" =~ (^|$'\n')golang[[:blank:]]+([0-9]+(\.[0-9]+)+)[[:blank:]]+"$versions_file"([[:blank:]]+true)?[[:blank:]]*($|$'\n') ]]; then
+			printf '%s\n' "${BASH_REMATCH[2]}"
 		else
 			echo "$NOT_INSTALLED"
 		fi
@@ -199,24 +182,12 @@ go_latest_version() {
 }
 
 check_go() {
-	local installed available action upgradable=0
-	installed="$(go_installed_version)"
-	available="$(go_latest_version)"
-	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
-		action="$UPDATE_CHECK_SKIP"
-	elif [[ "$available" != "—" ]] && _version_gt "$available" "$installed"; then
-		action="$UPDATE_CHECK_UPGRADE"
-		upgradable=1
-	else
-		action="$UPDATE_CHECK_CURRENT"
-	fi
-	printf '%s|%s|%s|%s\n' "Go (asdf)" "$installed" "$available" "$action"
-	[[ $upgradable -eq 1 ]]
+	_version_check_row "Go (asdf)" "$(go_installed_version)" "$(go_latest_version)"
 }
 
 upgrade_go() {
-	if ! _asdf_available; then
-		log_skip "asdf is not installed; skipping the Go upgrade"
+	if ! _asdf_available || [[ "$(go_installed_version)" == "$NOT_INSTALLED" ]]; then
+		log_skip "No installed Go selection in asdf; skipping the Go upgrade"
 		upgrade_result_set skipped
 		return 0
 	fi

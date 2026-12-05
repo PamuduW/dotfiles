@@ -491,7 +491,7 @@ upgrade_lazydocker() {
 ubuntu_sans_mono_installed_version() {
 	local font_dir="$HOME/.local/share/fonts/ubuntu-sans-mono"
 	if [[ -d "$font_dir" ]] && compgen -G "${font_dir}/*.ttf" >/dev/null 2>&1; then
-		if [[ -f "${font_dir}/.version" ]]; then
+		if [[ ! -L "$font_dir" && -f "${font_dir}/.version" && ! -L "${font_dir}/.version" ]]; then
 			cat "${font_dir}/.version"
 		else
 			echo "installed"
@@ -506,37 +506,25 @@ ubuntu_sans_mono_latest_version() {
 }
 
 check_ubuntu_sans_mono() {
-	local installed available action upgradable=0
-	installed="$(ubuntu_sans_mono_installed_version)"
-	available="$(ubuntu_sans_mono_latest_version 2>/dev/null || true)"
-	[[ -n "$available" ]] || available="—"
-	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
-		action="$UPDATE_CHECK_SKIP"
-	elif [[ "$available" != "—" && "$installed" != "$available" ]]; then
-		action="$UPDATE_CHECK_UPGRADE"
-		upgradable=1
-	else
-		action="$UPDATE_CHECK_CURRENT"
-	fi
-	printf '%s|%s|%s|%s\n' "Ubuntu Sans Mono fonts" "$installed" "$available" "$action"
-	[[ $upgradable -eq 1 ]]
+	_version_check_row "Ubuntu Sans Mono fonts" "$(ubuntu_sans_mono_installed_version)" \
+		"$(ubuntu_sans_mono_latest_version 2>/dev/null || true)"
 }
 
 upgrade_ubuntu_sans_mono() {
 	local installed latest
 	installed="$(ubuntu_sans_mono_installed_version)"
-	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
-		install_ubuntu_sans_mono_fonts || return $?
-		upgrade_result_set updated
+	if ! _update_version_is_comparable "$installed"; then
+		log_skip "No versioned Ubuntu Sans Mono installation to update"
+		upgrade_result_set skipped
 		return 0
 	fi
 	latest="$(ubuntu_sans_mono_latest_version 2>/dev/null || true)"
-	if [[ -z "$latest" ]]; then
+	if ! _update_version_is_comparable "$latest"; then
 		log_warn "Could not check the Ubuntu Sans Mono release (GitHub API); keeping ${installed}"
 		upgrade_result_set checked-no-change
 		return 0
 	fi
-	if [[ "$installed" == "$latest" ]]; then
+	if ! _version_gt "$latest" "$installed"; then
 		install_ubuntu_sans_mono_windows "$HOME/.local/share/fonts/ubuntu-sans-mono" || return $?
 		log_skip "Ubuntu Sans Mono fonts already up to date (${installed})"
 		upgrade_result_set already-current

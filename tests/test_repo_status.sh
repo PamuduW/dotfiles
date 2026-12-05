@@ -68,7 +68,7 @@ expect 'no upstream is a check, not a skip' \
 	'no upstream branch configured|check' \
 	"$(py "upstream='', fetched=True, ahead=0, behind=0")"
 
-if python3 - "$DOTFILES_SHARED_LIB/python" <<'PY'; then
+if python3 - "$DOTFILES_SHARED_LIB/python" <<'PY'
 import os
 from pathlib import Path
 import sys
@@ -151,6 +151,7 @@ esac
 
 unittest.main()
 PY
+then
 	passed=$((passed + 1))
 else
 	failed=$((failed + 1))

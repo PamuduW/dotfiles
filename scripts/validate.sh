@@ -24,12 +24,15 @@ for shell_file in "${shell_files[@]}"; do
 	fi
 done
 
+version="$(shfmt --version 2>/dev/null || true)"
+if [[ ! "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+	[[ "$(printf '%s\n' 3.15.0 "${version#v}" | sort -V | head -n1)" != 3.15.0 ]]; then
+	printf 'Validation requires stable shfmt 3.15.0 or newer (found %s). See docs/development.md.\n' "${version:-none}" >&2
+	exit 1
+fi
+
 case "$mode" in
 --format)
-	command -v shfmt >/dev/null 2>&1 || {
-		echo 'shfmt is required for --format.' >&2
-		exit 1
-	}
 	shfmt -w "${shell_files[@]}"
 	;;
 check | '') ;;
@@ -57,12 +60,8 @@ else
 	printf 'ShellCheck not installed; skipping static analysis.\n' >&2
 fi
 
-if command -v shfmt >/dev/null 2>&1; then
-	printf 'Checking shell formatting...\n'
-	shfmt -d "${shell_files[@]}"
-else
-	printf 'shfmt not installed; skipping formatting check.\n' >&2
-fi
+printf 'Checking shell formatting with shfmt %s...\n' "$version"
+shfmt -d "${shell_files[@]}"
 
 if ((${#json_files[@]} > 0)); then
 	if command -v jq >/dev/null 2>&1; then

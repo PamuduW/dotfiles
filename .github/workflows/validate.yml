@@ -41,7 +41,9 @@ jobs:
           path: dotfiles-shared
       - name: Install shell tooling
         run: |
-          sudo apt-get update && sudo apt-get install -y shellcheck shfmt ripgrep
+          sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq
+          bash dotfiles/.github/scripts/fetch-shfmt.sh "$RUNNER_TEMP/shell-tools"
+          echo "$RUNNER_TEMP/shell-tools" >> "$GITHUB_PATH"
           pipx install 'zizmor==1.30.1'
       - name: Validate
         working-directory: dotfiles
@@ -65,27 +67,26 @@ jobs:
         # The fresh user cannot traverse the runner's private workspace.
         working-directory: /tmp
     steps:
-      - name: Run bootstrap as a fresh user
+      - name: Prepare fresh user and published bootstrap
         run: |
-          set -uo pipefail
+          set -euo pipefail
           sudo useradd -m -s /bin/bash op
           echo 'op ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/op >/dev/null
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq util-linux
+          curl -fsSL https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh -o bootstrap.sh
+          sudo install -m 0644 bootstrap.sh /home/op/bootstrap.sh
 
-          curl -fsSL https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh -o /tmp/b.sh
-          chmod a+r /tmp/b.sh
-          sudo chmod 777 /tmp
-
-          # script(1) gives the run a controlling terminal. su alone does not,
-          # and the component menu reads /dev/tty; without this the install
-          # stops on "No such device or address". 'q' closes that menu.
-          sudo -u op bash -lc \
-            "printf 'q\n' | timeout 1200 script -qec 'BOOTSTRAP_SELECTION=2 bash /tmp/b.sh' /tmp/typescript" \
-            </dev/null || true
-
-          echo "=== what the run printed ==="
-          sudo sed -E 's/\x1b\[[0-9;]*[a-zA-Z]//g' /tmp/typescript | tail -40
+      - name: Run bootstrap as a fresh user
+        run: |
+          set -euo pipefail
+          # Exercise one explicitly selected component without an interactive menu.
+          sudo -u op -H setsid --wait timeout --kill-after=10s 1200 \
+            env NO_COLOR=1 BOOTSTRAP_SELECTION=2 DOTFILES_COMPONENTS=git_credential \
+            bash /home/op/bootstrap.sh </dev/null | tee bootstrap.log
+          # Partial phases can return zero to let bootstrap continue. Require both
+          # successful phase receipts for this smoke run.
+          for phase in install update; do
+            grep -Eq "^[[:space:]]+[0-9]+m [0-9]+s[[:space:]]+dotfiles ${phase}$" bootstrap.log
+          done
 
       - name: The shared library and Dotfiles landed, shared first
         run: |
@@ -93,6 +94,7 @@ jobs:
           for repo in dotfiles-shared dotfiles; do
             test -d "/home/op/$repo/.git" || { echo "missing: $repo"; exit 1; }
           done
+          test "$(sudo -u op -H git config --global --get submodule.recurse)" = true
           echo "shared CONTRACT: $(cat /home/op/dotfiles-shared/CONTRACT)"
           # The whole point of the gate: the products must start.
           sudo -u op env NO_COLOR=1 /home/op/dotfiles/bin/bin/dotfiles help >/dev/null

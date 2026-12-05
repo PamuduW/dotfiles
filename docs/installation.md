@@ -167,7 +167,10 @@ Important boundaries:
 
 - Docker daemon configuration is merged and conflicts fail closed.
 - Portainer preserves custom layouts and the named data volume.
-- Stow backs up conflicting managed home files before linking.
+- Stow checks for the executable before moving any originals. It keeps successful
+  backups under a unique `old_bash_*` directory in the Dotfiles checkout.
+  If deployment fails, it restores originals to vacant paths. An occupied
+  target keeps its current contents, and the error names the retained backup.
 - Vendor scripts are downloaded and checked before execution.
 - GitHub-release installers verify the selected archive checksum.
 - Dotfiles installs Graphify and Boost binaries only; Agentbot owns their agent
