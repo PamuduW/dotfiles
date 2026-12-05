@@ -60,7 +60,9 @@ jobs:
     # unit suite passed straight through, because the suites resolve a checkout
     # that is already correct.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    # Match the Ubuntu 24.04 WSL acceptance target. Newer images can default
+    # to sudo-rs, which the installer deliberately refuses.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
       run:
