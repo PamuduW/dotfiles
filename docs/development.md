@@ -30,8 +30,11 @@ PATH="$tools_dir:$PATH" ./scripts/validate.sh
 Other missing optional tools are skipped with a note. CI runs the gate on every push to `main` and
 `development`, and daily with the fresh-machine bootstrap job.
 
-The fresh-machine job runs the published Dotfiles bootstrap from `/tmp` as a
-new user. It selects the Git configuration component without a terminal and
+The fresh-machine job uses the `ubuntu-24.04` runner to match the WSL acceptance
+target. The normal gate still uses `ubuntu-latest`. See GitHub's
+[supported runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+It runs the published Dotfiles bootstrap from `/tmp` as a new user and
+selects the Git configuration component without a terminal. It
 allows 20 minutes for install and update. Both phases must finish successfully.
 The job verifies the resulting Git setting, both checkouts and the Dotfiles CLI.
 
