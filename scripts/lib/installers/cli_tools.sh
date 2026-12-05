@@ -239,9 +239,9 @@ codex_migrate_nvm_installations() {
 		# npm narrates the removal; the line below says what happened.
 		_run_quiet_command "npm Codex removal from $(basename "$tree")" \
 			env PATH="$tree/bin:$PATH" "$tree/bin/npm" --prefix "$tree" uninstall -g @openai/codex || {
-			printf '  Failed to remove npm Codex from %s; standalone was not installed.\n' "$tree" >&2
-			return 1
-		}
+				printf '  Failed to remove npm Codex from %s; standalone was not installed.\n' "$tree" >&2
+				return 1
+			}
 		log_ok "npm Codex removed from $(basename "$tree")"
 	done
 	hash -r

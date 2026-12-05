@@ -59,9 +59,7 @@ test_multi_step_component_installers_preserve_first_failure() (
 	ensure_wslview_browser_in_bashrc() { return 0; }
 	install_direnv() { return 24; }
 	ensure_direnv_hook_in_bashrc() { return 0; }
-	backup_existing_dotfiles() { return 25; }
-	stow_dotfiles() { return 0; }
-	ensure_bash_profile_sources_bashrc() { return 0; }
+	stow_dotfiles() { return 25; }
 
 	local installer expected rc
 	for installer in _comp_install_system_packages _comp_install_direnv _comp_install_dotfiles; do

@@ -16,12 +16,24 @@ Run:
 
 The gate checks Bash syntax, production ShellCheck, test-harness warnings,
 shfmt, JSON syntax, `zizmor` over the workflows, shared-library drift, diff
-whitespace, and every discovered shell test. A missing optional tool is
-skipped with a note. CI runs the gate on every push to `main` and
+whitespace, and every discovered shell test. Validation requires stable shfmt
+3.15.0 or newer. CI downloads the latest stable Linux release from
+`mvdan/sh` and checks the binary against the SHA-256 digest published for that
+asset in GitHub Releases. To use the same formatter in a temporary directory:
+
+```bash
+tools_dir="$(mktemp -d)"
+bash .github/scripts/fetch-shfmt.sh "$tools_dir"
+PATH="$tools_dir:$PATH" ./scripts/validate.sh
+```
+
+Other missing optional tools are skipped with a note. CI runs the gate on every push to `main` and
 `development`, and daily with the fresh-machine bootstrap job.
 
-The fresh-machine job runs its commands from `/tmp`. Its test user must be
-able to access the working directory when Git starts a clone helper.
+The fresh-machine job runs the published Dotfiles bootstrap from `/tmp` as a
+new user. It selects the Git configuration component without a terminal and
+allows 20 minutes for install and update. Both phases must finish successfully.
+The job verifies the resulting Git setting, both checkouts and the Dotfiles CLI.
 
 To apply repository formatting and then run the gate:
 

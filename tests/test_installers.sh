@@ -194,7 +194,6 @@ test_failed_stow_restores_backed_up_user_files() (
 	log_step() { :; }
 	log_ok() { :; }
 	stow() { return 23; }
-	HOME="$fake_home" DOTFILES_DIR="$fake_repo" backup_existing_dotfiles
 	if HOME="$fake_home" DOTFILES_DIR="$fake_repo" stow_dotfiles >/dev/null 2>&1; then return 1; fi
 	[[ "$(<"$fake_home/.bashrc")" == 'user bashrc' ]]
 	[[ "$(<"$fake_home/bin/dotfiles")" == 'user launcher' ]]
@@ -463,8 +462,7 @@ _portainer_managed_layout_reply() {
 	case "$1" in
 	'{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}:{{.Name}}{{end}}{{end}}') printf 'volume:portainer_data\n' ;;
 	'{{range .Mounts}}{{if eq .Destination "/var/run/docker.sock"}}{{.Type}}:{{.Source}}{{end}}{{end}}') printf 'bind:/var/run/docker.sock\n' ;;
-	'{{with index .HostConfig.PortBindings "8000/tcp"}}{{(index . 0).HostPort}}{{end}}') printf '8000\n' ;;
-	'{{with index .HostConfig.PortBindings "9443/tcp"}}{{(index . 0).HostPort}}{{end}}') printf '9443\n' ;;
+	*'.HostConfig.PortBindings'*) printf '8000/tcp=:8000,;9443/tcp=:9443,;\n' ;;
 	'{{.HostConfig.RestartPolicy.Name}}') printf 'unless-stopped\n' ;;
 	*) return 1 ;;
 	esac
@@ -885,6 +883,76 @@ test_wsl_config_renderer_updates_only_the_requested_section() (
 	wsl_conf_has_setting "$rendered" interop appendWindowsPath true || return 1
 	grep -Fqx 'systemd=true' "$rendered"
 )
+
+test_stow_failure_preserves_originals() (
+	local kind="$1" backup
+	HOME="$TEST_HARNESS_ROOT/stow-$kind/home"
+	DOTFILES_DIR="$TEST_HARNESS_ROOT/stow-$kind/repo"
+	mkdir -p "$HOME/bin" "$DOTFILES_DIR/bash" "$DOTFILES_DIR/readline"
+	printf 'user bashrc' >"$HOME/.bashrc"
+	printf 'user aliases' >"$HOME/.bash_aliases"
+	touch "$DOTFILES_DIR/bash/.bashrc" "$DOTFILES_DIR/readline/.inputrc"
+	ln -s "$DOTFILES_DIR/bash/.bashrc" "$HOME/bin/ex"
+	command() {
+		[[ "$kind:$*" != 'missing:-v stow' ]] || return 1
+		builtin command "$@"
+	}
+	mv() {
+		if [[ "$kind" == partial && " $* " == *" $HOME/.bash_aliases "* ]]; then return 23; fi
+		if [[ "$kind" == restore-error && "${*: -1}" == "$HOME/.bashrc" ]]; then return 25; fi
+		command mv "$@"
+	}
+	stow() {
+		ln -s "$DOTFILES_DIR/readline/.inputrc" "$HOME/.inputrc"
+		if [[ "$kind" == conflict ]]; then
+			ln -s "$DOTFILES_DIR/readline/.inputrc" "$HOME/.bashrc"
+		fi
+		return 24
+	}
+	if _comp_install_dotfiles >/dev/null 2>&1; then return 1; fi
+	[[ "$(readlink "$HOME/bin/ex")" == "$DOTFILES_DIR/bash/.bashrc" ]] || return 1
+	[[ ! -L "$HOME/.inputrc" && "$(<"$HOME/.bash_aliases")" == 'user aliases' ]] || return 1
+	if [[ "$kind" == restore-error || "$kind" == conflict ]]; then
+		if [[ "$kind" == conflict ]]; then
+			[[ "$(readlink "$HOME/.bashrc")" == "$DOTFILES_DIR/readline/.inputrc" ]] || return 1
+		else
+			[[ ! -e "$HOME/.bashrc" ]] || return 1
+		fi
+		backup="$(find "$DOTFILES_DIR" -path '*/old_bash_*/.bashrc' -print -quit)"
+		[[ -f "$backup" && "$(<"$backup")" == 'user bashrc' ]]
+	else
+		[[ -f "$HOME/.bashrc" && "$(<"$HOME/.bashrc")" == 'user bashrc' ]]
+	fi
+)
+
+test_custom_portainer_bindings_are_preserved() (
+	local binding="$1" calls="$TEST_HARNESS_ROOT/custom-bindings" rc=0
+	: >"$calls"
+	run_docker() {
+		printf '%s\n' "$*" >>"$calls"
+		case "$1 $2" in
+		'ps -a') printf 'portainer\n' ;;
+		'image inspect') printf 'target\n' ;;
+		'inspect --format')
+			case "$3" in
+			'{{.Image}}') printf 'previous\n' ;;
+			'{{.State.Running}}') printf 'false\n' ;;
+			*HostIp*) printf '%s\n' "$binding" ;;
+			*) _portainer_managed_layout_reply "$3" ;;
+			esac
+			;;
+		esac
+	}
+	install_portainer >/dev/null 2>&1 || rc=$?
+	[[ "$rc" -ne 0 ]] || return 1
+	! grep -Eq '^(stop|rename|rm|create|start) ' "$calls"
+)
+for kind in missing partial conflict restore-error; do
+	check "Stow preserves originals after $kind failure" test_stow_failure_preserves_originals "$kind"
+done
+for binding in '8000/tcp=127.0.0.1:8000,;9443/tcp=:9443,;' '8000/tcp=:8000,:8080,;9443/tcp=:9443,;' '8000/tcp=:8000,;9443/tcp=:443,;' '8000/tcp=:8000,;9000/tcp=:9000,;9443/tcp=:9443,;'; do
+	check "Portainer preserves custom binding $binding" test_custom_portainer_bindings_are_preserved "$binding"
+done
 
 check 'an unreachable docker does not accuse the container' test_an_unreachable_docker_does_not_accuse_the_container
 check 'force reinstalls what is already present' test_force_reinstalls_what_is_already_present

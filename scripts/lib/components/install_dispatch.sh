@@ -146,9 +146,7 @@ _comp_install_obsidian() {
 }
 
 _comp_install_dotfiles() {
-	backup_existing_dotfiles || return $?
-	stow_dotfiles || return $?
-	ensure_bash_profile_sources_bashrc || return $?
+	stow_dotfiles
 }
 
 # Components whose installer needs a usable apt index. When the refresh fails

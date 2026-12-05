@@ -19,11 +19,11 @@ activate_managed_install() (
 	_activation_finish() {
 		local rc="$1" failed=0
 		trap - EXIT
-		if ((started && !committed)); then
+		if ((started && ! committed)); then
 			if [[ -e "$backup/previous" ]]; then
 				rm -rf -- "$destination" || failed=1
 				mv -T -- "$backup/previous" "$destination" || failed=1
-			elif ((!had_destination)); then
+			elif ((! had_destination)); then
 				rm -rf -- "$destination" || failed=1
 			fi
 			if [[ -n "$link" ]]; then

@@ -134,6 +134,7 @@ test_npm_version_reached_requires_a_safe_equal_or_newer_version() (
 )
 
 test_npm_upgrade_scenario_matrix() (
+	_npm_is_nvm_managed() { return 0; }
 	local scenario expected_result expected_fallback scenario_nvm_rc scenario_nvm_sets_version
 	local scenario_install_rc scenario_install_sets_version installed calls rc
 	local -a cases=(
@@ -191,6 +192,7 @@ test_npm_upgrade_scenario_matrix() (
 )
 
 test_npm_upgrade_skips_commands_when_already_current() (
+	_npm_is_nvm_managed() { return 0; }
 	local installed=12.0.2 calls="$TEST_HARNESS_ROOT/npm-current.calls"
 	: >"$calls"
 	_load_nvm() { :; }
@@ -213,6 +215,7 @@ test_npm_upgrade_skips_commands_when_already_current() (
 )
 
 test_npm_failed_postcheck_sets_retryable_failed_step() (
+	_npm_is_nvm_managed() { return 0; }
 	local installed=12.0.1 output="$TEST_HARNESS_ROOT/npm-failed-step.output"
 	_load_nvm() { :; }
 	nvm() { return 0; }
@@ -574,6 +577,7 @@ test_node_upgrade_reports_observed_version_changes() (
 		printf '%s\n' "$fixture_before" >"$TEST_HARNESS_ROOT/node-version"
 		node_installed_version() { cat "$TEST_HARNESS_ROOT/node-version"; }
 		nvm() {
+			if [[ "$*" == 'version default' ]]; then printf 'v%s\n' "$(node_installed_version)"; fi
 			if [[ "$1" == install ]]; then printf '%s\n' "$fixture_after" >"$TEST_HARNESS_ROOT/node-version"; fi
 		}
 		result=''
@@ -587,6 +591,9 @@ test_node_upgrade_stops_when_nvm_install_fails() (
 	: >"$calls"
 	_load_nvm() { :; }
 	nvm() {
+		if [[ "$*" == 'version default' ]]; then
+			printf 'v24.1.0\n'; return
+		fi
 		printf 'nvm:%s\n' "$*" >>"$calls"
 		[[ "$1" != install ]]
 	}
@@ -602,6 +609,9 @@ test_go_upgrade_stops_when_asdf_install_fails() (
 	local calls="$TEST_HARNESS_ROOT/go-upgrade.calls"
 	: >"$calls"
 	asdf() {
+		if [[ "$*" == 'current golang' ]]; then
+			printf 'golang 1.25.0 %s true\n' "$HOME/.tool-versions"; return
+		fi
 		printf 'asdf:%s\n' "$*" >>"$calls"
 		[[ "$1" != install ]]
 	}
@@ -883,6 +893,69 @@ test_status_and_update_share_one_tool_resolver() (
 	[[ "$(PATH="$empty:/usr/bin:/bin" HOME="$home_dir" tool_resolve claude)" == "$home_dir/.local/bin/claude" ]] || return 1
 	[[ "$(PATH="$empty:/usr/bin:/bin" HOME="$home_dir" claude_installed_version)" == '9.9.9' ]]
 )
+
+test_update_skips_unselected_runtime_or_fonts() (
+	local key="$1" selection="$2" calls="$TEST_HARNESS_ROOT/selection-calls" result=''
+	: >"$calls"
+	_load_nvm() { :; }
+	node() { printf 'v24.1.0\n'; }
+	nvm() { printf '%s\n' "$selection"; }
+	npm() { printf '11.1.0\n'; }
+	asdf() {
+		[[ "$1" == current ]] || return 0
+		case "$selection" in
+		absent) return 1 ;;
+		uninstalled) printf 'golang 1.25.0 %s false - Run asdf install golang 1.25.0\n' "$HOME/.tool-versions" ;;
+		override) printf 'golang 1.25.0 ASDF_GOLANG_VERSION true\n' ;;
+		*) printf 'golang %s %s true\n' "$selection" "$HOME/.tool-versions" ;;
+		esac
+	}
+	_run_quiet_command() { printf '%s\n' "$*" >>"$calls"; }
+	install_ubuntu_sans_mono_fonts() { printf 'installed\n' >>"$calls"; }
+	upgrade_result_set() { result="$1"; }
+	if [[ "$selection" == unversioned ]]; then
+		mkdir -p "$HOME/.local/share/fonts/ubuntu-sans-mono"
+		touch "$HOME/.local/share/fonts/ubuntu-sans-mono/Local.ttf"
+	fi
+	ubuntu_sans_mono_latest_version() { printf '1.1.1\n'; }
+	"upgrade_$key" 12.1.0 >/dev/null || return 1
+	[[ ! -s "$calls" && "$result" == skipped ]]
+)
+
+test_update_version_comparison() (
+	local key="$1" observed=1.2.3 remote expected rc row
+	node_installed_version() { printf '%s\n' "$observed"; }
+	npm_installed_version() { printf '%s\n' "$observed"; }
+	go_installed_version() { printf '%s\n' "$observed"; }
+	ubuntu_sans_mono_installed_version() { printf '%s\n' "$observed"; }
+	node_lts_version() { printf '%s\n' "$remote"; }
+	npm_available_version() { printf '%s\n' "$remote"; }
+	go_latest_version() { printf '%s\n' "$remote"; }
+	ubuntu_sans_mono_latest_version() { printf '%s\n' "$remote"; }
+	for remote in '—' '' 'N/A' '1.2.3' '1.2.2' '1.2.4'; do
+		case "$remote" in
+		1.2.2 | 1.2.3) expected=current ;;
+		1.2.4) expected=upgrade ;;
+		*) expected=unknown ;;
+		esac
+		rc=0
+		row="$("check_$key")" || rc=$?
+		[[ "${row##*|}" == "$expected" ]] || return 1
+		[[ ("$rc" == 0 && "$expected" == upgrade) || ("$rc" != 0 && "$expected" != upgrade) ]] || return 1
+	done
+)
+for key in go node npm; do
+	expect_success "$key update preserves system selection" test_update_skips_unselected_runtime_or_fonts "$key" system
+done
+for state in absent uninstalled override; do
+	expect_success "Go update skips $state selection" test_update_skips_unselected_runtime_or_fonts go "$state"
+done
+for state in absent unversioned; do
+	expect_success "Font update preserves $state installation" test_update_skips_unselected_runtime_or_fonts ubuntu_sans_mono "$state"
+done
+for key in go node npm ubuntu_sans_mono; do
+	expect_success "$key reports comparable and unknown release versions" test_update_version_comparison "$key"
+done
 
 expect_success 'installed-version reports installed when the version command fails' test_installed_version_reports_installed_when_version_command_fails
 expect_success 'status and update share one tool resolver' test_status_and_update_share_one_tool_resolver

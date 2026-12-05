@@ -80,7 +80,7 @@ install_ubuntu_sans_mono_fonts() {
 		echo "  Ubuntu Sans Mono SHA-256 mismatch." >&2
 		return 1
 	fi
-	if ! python3 - "$tmp/ubuntu-sans-mono.zip" <<'PYZIP'; then
+	if ! python3 - "$tmp/ubuntu-sans-mono.zip" <<'PYZIP'
 import re
 import stat
 import sys
@@ -108,6 +108,7 @@ except (OSError, ValueError, zipfile.BadZipFile) as error:
     print(f"Rejected Ubuntu Sans Mono archive: {error}", file=sys.stderr)
     raise SystemExit(1)
 PYZIP
+	then
 		return 1
 	fi
 	if ! unzip -qo "$tmp/ubuntu-sans-mono.zip" -d "$tmp/ubuntu_sans_mono"; then

@@ -138,60 +138,45 @@ post_install_fixes() {
 DOTFILES_BACKUP_DIR=''
 
 _dotfiles_managed_targets() {
-	printf '%s\n' \
-		"$HOME/.bashrc|.bashrc" \
-		"$HOME/.bash_aliases|.bash_aliases" \
-		"$HOME/.inputrc|.inputrc" \
-		"$HOME/bin/ex|bin/ex" \
-		"$HOME/bin/clip|bin/clip" \
-		"$HOME/bin/codex-rc|bin/codex-rc" \
-		"$HOME/bin/git|bin/git" \
-		"$HOME/bin/dotfiles|bin/dotfiles"
+	printf '%s\n' bash/.bashrc bash/.bash_aliases readline/.inputrc \
+		bin/bin/ex bin/bin/clip bin/bin/codex-rc bin/bin/git bin/bin/dotfiles
 }
 
 backup_existing_dotfiles() {
-	local timestamp target relative files_backed_up=0
+	local source relative target
 	DOTFILES_BACKUP_DIR=''
-	timestamp="$(date +%Y%m%d_%H%M%S)"
-
-	while IFS='|' read -r target relative; do
+	while read -r source; do
+		relative="${source#*/}"
+		target="$HOME/$relative"
+		[[ "$relative" != bin/* || ! -L "$HOME/bin" ]] || continue
 		[[ -e "$target" && ! -L "$target" ]] || continue
 		if [[ -z "$DOTFILES_BACKUP_DIR" ]]; then
-			DOTFILES_BACKUP_DIR="$DOTFILES_DIR/old_bash_${timestamp}"
-			mkdir -p "$DOTFILES_BACKUP_DIR"
+			DOTFILES_BACKUP_DIR="$(mktemp -d "$DOTFILES_DIR/old_bash_$(date +%Y%m%d_%H%M%S).XXXXXX")" || return 1
 			log_step "Back up existing dotfiles to: $DOTFILES_BACKUP_DIR"
 		fi
-		mkdir -p "$(dirname "$DOTFILES_BACKUP_DIR/$relative")"
-		mv "$target" "$DOTFILES_BACKUP_DIR/$relative" || return 1
+		mkdir -p -- "$(dirname -- "$DOTFILES_BACKUP_DIR/$relative")" || return 1
+		mv -T -- "$target" "$DOTFILES_BACKUP_DIR/$relative" || return 1
 		log_ok "Backed up $relative"
-		files_backed_up=$((files_backed_up + 1))
 	done < <(_dotfiles_managed_targets)
-
-	if ((files_backed_up > 0)); then
-		log_ok "Backed up $files_backed_up file(s) in: $DOTFILES_BACKUP_DIR"
-	fi
 }
 
 restore_dotfiles_backup() {
-	local target relative backup resolved
-	[[ -n "$DOTFILES_BACKUP_DIR" && -d "$DOTFILES_BACKUP_DIR" ]] || return 0
-	while IFS='|' read -r target relative; do
+	local source relative target backup failed=0
+	[[ -n "$DOTFILES_BACKUP_DIR" ]] || return 0
+	while read -r source; do
+		relative="${source#*/}"
+		target="$HOME/$relative"
 		backup="$DOTFILES_BACKUP_DIR/$relative"
 		[[ -e "$backup" ]] || continue
-		if [[ -L "$target" ]]; then
-			resolved="$(readlink -f "$target" 2>/dev/null || true)"
-			[[ "$resolved" == "$DOTFILES_DIR/"* ]] && rm -f -- "$target"
+		if [[ "$relative" == bin/* && -L "$HOME/bin" ]] ||
+			! mv -nT -- "$backup" "$target" || [[ -e "$backup" ]]; then
+			printf '  Error restoring %s. Backup remains at %s.\n' "$target" "$backup" >&2
+			failed=1
 		fi
-		if [[ -e "$target" || -L "$target" ]]; then
-			printf '  Error: cannot restore %s because the target is occupied. Backup remains at %s.\n' \
-				"$target" "$backup" >&2
-			continue
-		fi
-		mkdir -p "$(dirname "$target")"
-		mv "$backup" "$target"
 	done < <(_dotfiles_managed_targets)
-	find "$DOTFILES_BACKUP_DIR" -depth -type d -empty -delete 2>/dev/null || true
-	[[ -d "$DOTFILES_BACKUP_DIR" ]] || DOTFILES_BACKUP_DIR=''
+	# Remove only the known staging directories, never an empty original directory.
+	rmdir -- "$DOTFILES_BACKUP_DIR/bin" "$DOTFILES_BACKUP_DIR" 2>/dev/null || :
+	((failed == 0))
 }
 
 remove_obsolete_claude_rc_link() {
@@ -205,28 +190,64 @@ remove_obsolete_claude_rc_link() {
 	rm -f -- "$link"
 }
 
-stow_dotfiles() {
+stow_dotfiles() (
+	local DOTFILES_BACKUP_DIR='' source target bin_created=0 obsolete=''
+	local -a vacant=()
 	if ! command -v stow >/dev/null 2>&1; then
 		echo "Error: 'stow' is not installed." >&2
 		return 1
 	fi
-
-	remove_obsolete_claude_rc_link
-
-	log_step "Apply stow packages: bash, bin, readline"
-	if stow --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline; then
-		log_ok "Dotfiles stowed successfully"
-	else
-		echo "Error: stow failed. See output above." >&2
-		restore_dotfiles_backup
+	if [[ -L "$HOME/bin" && "$(readlink -f -- "$HOME/bin")" != "$DOTFILES_DIR/bin/bin" ]]; then
+		echo "Error: ~/bin is redirected outside the Stow package." >&2
 		return 1
 	fi
-}
+
+	# shellcheck disable=SC2329  # Invoked by the subshell EXIT trap.
+	_stow_rollback() {
+		local rc="$1"
+		trap - EXIT
+		for source in "${vacant[@]}"; do
+			target="$HOME/${source#*/}"
+			[[ "$source" != bin/* || ! -L "$HOME/bin" ]] || continue
+			if [[ -L "$target" && "$(readlink -f -- "$target")" == "$DOTFILES_DIR/$source" ]]; then
+				rm -f -- "$target" || rc=1
+			fi
+		done
+		if [[ -n "$obsolete" && ! -L "$HOME/bin" && ! -L "$HOME/bin/claude-rc" ]]; then
+			ln -s -- "$obsolete" "$HOME/bin/claude-rc" || rc=1
+		fi
+		restore_dotfiles_backup || rc=1
+		if ((bin_created)); then rmdir -- "$HOME/bin" 2>/dev/null || :; fi
+		exit "$rc"
+	}
+	trap '_stow_rollback "$?"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+
+	backup_existing_dotfiles || return $?
+	if [[ ! -e "$HOME/bin" ]]; then
+		mkdir -- "$HOME/bin" || return 1
+		bin_created=1
+	fi
+	while read -r source; do
+		target="$HOME/${source#*/}"
+		[[ -e "$target" || -L "$target" ]] || vacant+=("$source")
+	done < <(_dotfiles_managed_targets)
+	log_step "Apply stow packages: bash, bin, readline"
+	stow --no-folding --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline || return $?
+	if [[ -L "$HOME/bin/claude-rc" ]]; then
+		obsolete="$(readlink -- "$HOME/bin/claude-rc")" || return 1
+	fi
+	remove_obsolete_claude_rc_link || return $?
+	ensure_bash_profile_sources_bashrc || return $?
+	trap - EXIT INT TERM
+	log_ok "Dotfiles stowed successfully"
+)
 
 ensure_bash_profile_sources_bashrc() {
 	local bash_profile="$HOME/.bash_profile"
 
-	touch "$bash_profile"
+	touch "$bash_profile" || return 1
 
 	# shellcheck disable=SC2016  # Search for and write literal shell source lines.
 	if grep -Fq '. "$HOME/.bashrc"' "$bash_profile" ||
@@ -245,7 +266,7 @@ ensure_bash_profile_sources_bashrc() {
 		# shellcheck disable=SC2016  # Write a portable literal for the target shell.
 		echo '	. "$HOME/.bashrc"'
 		echo 'fi'
-	} >>"$bash_profile"
+	} >>"$bash_profile" || return 1
 
 	log_ok "Updated ~/.bash_profile to source ~/.bashrc"
 }

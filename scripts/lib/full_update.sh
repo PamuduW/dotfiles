@@ -154,9 +154,9 @@ _full_update_dotfiles_install() {
 # are taken out: the repository gate and the downstream upgrade.
 _full_update_record_dotfiles_update() {
 	local started="$1"
-	FULL_UPDATE_SECTION_SECONDS['Dotfiles update']=$(( \
-		$(timing_now_seconds) - started - \
-		${FULL_UPDATE_SECTION_SECONDS['Dotfiles install']:-0} - \
+	FULL_UPDATE_SECTION_SECONDS['Dotfiles update']=$((
+		$(timing_now_seconds) - started -
+		${FULL_UPDATE_SECTION_SECONDS['Dotfiles install']:-0} -
 		${FULL_UPDATE_SECTION_SECONDS['Waiting for password']:-0}))
 }
 

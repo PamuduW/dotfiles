@@ -51,6 +51,13 @@ Chrome headless shell,
 markdownlint-cli2, CSpell, Mermaid CLI, Cursor, Codex, Claude, Antigravity,
 lazygit, lazydocker, Node.js, npm, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
 
+The runtime updates require an installed nvm default for Node, an active
+nvm-managed npm executable, or an installed Go version selected in the user's
+asdf configuration. The font update requires an existing Ubuntu Sans Mono
+installation with a version stamp. Select the corresponding install component
+to add one. These checks report unknown freshness when either version cannot
+be compared.
+
 Ownership checks prevent Dotfiles from replacing tools it cannot prove it
 owns. Graphify updates only when `uv tool list` attributes it to `graphifyy`.
 Boost updates only when Dotfiles' ownership marker matches the installed

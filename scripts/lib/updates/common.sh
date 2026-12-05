@@ -128,6 +128,25 @@ _version_gt() {
 	[[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -n1)" == "$1" && "$1" != "$2" ]]
 }
 
+_update_version_is_comparable() {
+	[[ "${1:-}" =~ ^[0-9]+(\.[0-9]+)+([+-][0-9A-Za-z.-]+)?$ ]]
+}
+
+_version_check_row() {
+	local label="$1" installed="$2" available="${3:-—}" action
+	if [[ "$installed" == "$NOT_INSTALLED" ]]; then
+		action="$UPDATE_CHECK_SKIP"
+	elif ! _update_version_is_comparable "$installed" || ! _update_version_is_comparable "$available"; then
+		action="$UPDATE_CHECK_UNKNOWN"
+	elif _version_gt "$available" "$installed"; then
+		action="$UPDATE_CHECK_UPGRADE"
+	else
+		action="$UPDATE_CHECK_CURRENT"
+	fi
+	printf '%s|%s|%s|%s\n' "$label" "$installed" "$available" "$action"
+	[[ "$action" == "$UPDATE_CHECK_UPGRADE" ]]
+}
+
 _load_nvm() {
 	local nvm_dir="${NVM_DIR:-$HOME/.nvm}"
 	# shellcheck source=/dev/null

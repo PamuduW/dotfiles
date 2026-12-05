@@ -161,7 +161,9 @@ test_graphify_component_probe_is_defined() {
 
 test_lazygit_uses_current_lowercase_linux_release_asset() {
 	local url_log="$1/lazygit-urls"
-	URL_LOG="$url_log" bash -c '
+	local home_dir="$1/lazygit-download-home"
+	mkdir -p "$home_dir"
+	HOME="$home_dir" XDG_CONFIG_HOME="$home_dir/.config" URL_LOG="$url_log" bash -c '
 		set -euo pipefail
 		source "$1/scripts/lib/installers/github_release.sh"
 		lazy_cli_command() { return 1; }
@@ -224,7 +226,10 @@ main() {
 	expect_success 'failed GitHub release install cleans up without an unbound variable' test_failed_github_release_install_cleans_up_without_unbound_variable "$tmp"
 	expect_success 'CLI probes find installed local binaries before PATH refresh' test_cli_probes_find_installed_local_binaries_before_path_refresh "$tmp"
 	expect_success 'Graphify component probe is defined' test_graphify_component_probe_is_defined
-	expect_success 'lazygit uses the current lowercase Linux release asset' test_lazygit_uses_current_lowercase_linux_release_asset "$tmp"
+	mkdir -p "$tmp/caller-home/.local/bin"
+	touch "$tmp/caller-home/.local/bin/lazygit"
+	chmod +x "$tmp/caller-home/.local/bin/lazygit"
+	HOME="$tmp/caller-home" expect_success 'lazygit uses the current lowercase Linux release asset with an existing caller installation' test_lazygit_uses_current_lowercase_linux_release_asset "$tmp"
 	expect_success 'GitHub token config is private and scoped' test_github_token_config_is_private_and_scoped "$tmp"
 
 	finish_tests
