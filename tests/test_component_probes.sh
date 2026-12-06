@@ -69,6 +69,12 @@ test_absent_optional_components_are_counted_as_missing() (
 	[[ "$(HOME="$fake_home" GIT_CONFIG_GLOBAL="$git_config" GIT_CONFIG_NOSYSTEM=1 _comp_probe_git_identity)" == missing\|* ]]
 )
 
+test_conditional_includes_count_as_a_configured_identity() (
+	local git_config="$TEST_HARNESS_ROOT/includes-gitconfig"
+	printf '[includeIf "gitdir:~/work/"]\n\tpath = ~/.gitconfig-work\n' >"$git_config"
+	[[ "$(PATH="/usr/bin:/bin" GIT_CONFIG_GLOBAL="$git_config" GIT_CONFIG_NOSYSTEM=1 _comp_probe_git_identity)" == 'configured|per directory (conditional includes)' ]]
+)
+
 test_system_package_probe_uses_system_package_tags_only() (
 	local pkg_file="$TEST_HARNESS_ROOT/scoped-packages.txt" output
 	printf '%s\n' \
@@ -408,6 +414,7 @@ check 'Dotfiles probe requires every managed Stow target' test_dotfiles_probe_re
 check 'Dotfiles probe requires the Codex Remote Control helper link' test_dotfiles_probe_requires_remote_control_helper_links
 check 'WSL probe verifies both required settings' test_wsl_probe_requires_both_settings
 check 'absent optional components remain visible in status rollups' test_absent_optional_components_are_counted_as_missing
+check 'conditional includes count as a configured Git identity' test_conditional_includes_count_as_a_configured_identity
 check 'system package status checks only the packages owned by that component' test_system_package_probe_uses_system_package_tags_only
 check 'Python package status checks every apt package owned by the component' test_python_probe_checks_every_owned_apt_package
 check 'portainer classification covers every state without a docker' test_portainer_classification_covers_every_state

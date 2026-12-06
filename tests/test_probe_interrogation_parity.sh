@@ -148,12 +148,14 @@ test_wsl_conf_states() {
 
 test_git_states() {
 	local before=$failures config case_name
-	for case_name in empty name-only both-identity helper-only defaults-only complete; do
+	for case_name in empty name-only both-identity helper-only defaults-only complete includes-only name-and-includes; do
 		config="$work/git-$case_name.config"
 		: >"$config"
 		local -a settings=()
 		case "$case_name" in
 		name-only) settings=('user.name' 'Ada Lovelace') ;;
+		includes-only) settings=("includeIf.gitdir:$work/repos/.path" "$work/.gitconfig-work") ;;
+		name-and-includes) settings=('user.name' 'Ada Lovelace' "includeIf.gitdir:$work/repos/.path" "$work/.gitconfig-work") ;;
 		both-identity) settings=('user.name' 'Ada Lovelace' 'user.email' 'ada@example.com') ;;
 		helper-only) settings=('credential.helper' 'store') ;;
 		defaults-only) settings=(

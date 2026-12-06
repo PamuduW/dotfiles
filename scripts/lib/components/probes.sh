@@ -454,20 +454,23 @@ _comp_probe_register_version_probes
 # Pure: both halves or neither. An identity with only one of them configured is
 # not usable, and `git commit` says so at the worst possible moment.
 _comp_classify_git_identity() {
-	local name="$1" email="$2"
+	local name="$1" email="$2" includes="${3:-0}"
 
 	if [[ -n "$name" && -n "$email" ]]; then
 		printf 'configured|%s <%s>\n' "$name" "$email"
+	elif [[ "$includes" == 1 ]]; then
+		printf 'configured|per directory (conditional includes)\n'
 	else
 		printf 'missing|not configured\n'
 	fi
 }
 
 _comp_probe_git_identity() {
-	local name email
+	local name email includes=0
 	name="$(git config --global user.name 2>/dev/null || true)"
 	email="$(git config --global user.email 2>/dev/null || true)"
-	comp_classify git_identity "$name" "$email"
+	git config --global --get-regexp '^includeif\.' >/dev/null 2>&1 && includes=1
+	comp_classify git_identity "$name" "$email" "$includes"
 }
 
 # Which of these names this release can still install.
