@@ -9,7 +9,30 @@ aarch64) arch=arm64 ;;
 	echo 'Unsupported shfmt runner architecture' >&2; exit 1
 	;;
 esac
-release="$(curl -fsSL --retry 2 https://api.github.com/repos/mvdan/sh/releases/latest)"
+metadata_dir="$(mktemp -d)"
+candidate=''
+cleanup() {
+	rm -f -- "$metadata_dir/release.json" "$metadata_dir/headers" "${candidate:-}"
+	rmdir -- "$metadata_dir"
+}
+trap cleanup EXIT
+if http_status="$(curl --silent --show-error --fail --location --retry 2 \
+	--dump-header "$metadata_dir/headers" --output "$metadata_dir/release.json" \
+	--write-out '%{http_code}' https://api.github.com/repos/mvdan/sh/releases/latest)"; then
+	release="$(cat "$metadata_dir/release.json")"
+else
+	status=$?
+	[[ "$http_status" =~ ^[0-9]{3}$ ]] || http_status=unknown
+	printf 'Release metadata request failed (curl exit %s, HTTP %s).\n' "$status" "$http_status" >&2
+	if [[ -f "$metadata_dir/headers" ]]; then
+		awk '{
+			sub(/\r$/, "")
+			if (tolower($0) ~ /^(x-ratelimit-(limit|remaining|reset|resource)|retry-after|x-github-request-id):/ &&
+			    $0 ~ /^[A-Za-z0-9: _.,+-]+$/) print
+		}' "$metadata_dir/headers" >&2
+	fi
+	exit "$status"
+fi
 tag="$(jq -er '.tag_name' <<<"$release")"
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 asset="shfmt_${tag}_linux_${arch}"
@@ -17,7 +40,6 @@ digest="$(jq -er --arg asset "$asset" '.assets[] | select(.name == $asset) | .di
 [[ "$digest" =~ ^sha256:[[:xdigit:]]{64}$ ]]
 mkdir -p -- "$dest"
 candidate="$(mktemp "$dest/.shfmt.XXXXXX")"
-trap 'rm -f -- "$candidate"' EXIT
 curl -fsSL --retry 2 "https://github.com/mvdan/sh/releases/download/$tag/$asset" >"$candidate"
 printf '%s  %s\n' "${digest#sha256:}" "$candidate" | sha256sum --check --status || {
 	echo "SHA-256 mismatch for $asset" >&2

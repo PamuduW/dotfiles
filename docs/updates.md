@@ -58,6 +58,14 @@ installation with a version stamp. Select the corresponding install component
 to add one. These checks report unknown freshness when either version cannot
 be compared.
 
+Fresh Node installation and updates both select the newest LTS through nvm
+and use the moving `lts/*` default. Normal setup preserves an existing Node
+24 or newer rather than taking ownership of an external installation. The
+managed update still requires an installed nvm default. An acceptable version
+during setup does not establish that the latest LTS is already installed.
+The NVM bootstrap uses the reviewed 0.41.0 installer. Existing NVM directories
+are preserved. Updating Node does not update NVM itself.
+
 Ownership checks prevent Dotfiles from replacing tools it cannot prove it
 owns. Graphify updates only when `uv tool list` attributes it to `graphifyy`.
 Boost updates only when Dotfiles' ownership marker matches the installed

@@ -146,11 +146,11 @@ comp_define go \
 	--desc $'Installs latest Go via asdf and sets it for the user.\nThe selected Go version is available to shells and Go-based tools.'
 
 comp_define nodejs \
-	--label 'Node.js 24 LTS (nvm)' \
+	--label 'Node.js LTS (nvm)' \
 	--plan 'Node.js' \
-	--detail 'v24 via nvm' \
+	--detail 'latest LTS via nvm' \
 	--order 12 \
-	--desc $'Installs Node.js v24 via nvm (Node Version Manager).\nAlso provides npm for Node-based tools and development workflows.'
+	--desc $'Installs the latest Node.js LTS via nvm (Node Version Manager).\nAlso provides npm for Node-based tools and development workflows.'
 
 comp_define direnv \
 	--label 'direnv (env loader + shell hook)' \
