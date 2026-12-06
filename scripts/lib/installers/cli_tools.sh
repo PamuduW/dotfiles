@@ -24,7 +24,7 @@ install_node_via_nvm() {
 		local wsl_clean_path
 		wsl_clean_path="$(echo "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | tr '\n' ':' | sed 's/:$//')"
 		run_vendor_shell_installer \
-			'https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh' 'nvm' \
+			'https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh' 'nvm' \
 			"PROFILE=/dev/null" "PATH=$wsl_clean_path" || return $?
 		log_ok "nvm installed"
 	fi
@@ -33,9 +33,9 @@ install_node_via_nvm() {
 	# shellcheck source=/dev/null
 	[[ -s "$NVM_DIR/nvm.sh" ]] && . "$NVM_DIR/nvm.sh"
 
-	log_step "Install Node.js ${NVM_MIN_NODE} via nvm"
-	_run_quiet_command "Node.js install" nvm install "$NVM_MIN_NODE" || return $?
-	_run_quiet_command "Node.js default alias" nvm alias default "$NVM_MIN_NODE" || return $?
+	log_step "Install latest Node.js LTS via nvm"
+	_run_quiet_command "Node.js install" nvm install --lts || return $?
+	_run_quiet_command "Node.js default alias" nvm alias --no-colors default 'lts/*' || return $?
 	log_ok "Node.js $(node --version) installed via nvm"
 }
 
@@ -516,5 +516,14 @@ ensure_direnv_hook_in_bashrc() {
 }
 
 ensure_wslview_browser_in_bashrc() {
-	log_skip "BROWSER=wslview lives in stowed .bashrc"
+	local opener
+	if command -v wslview >/dev/null 2>&1; then
+		log_skip "BROWSER=wslview lives in stowed .bashrc"
+	elif opener="$(command -v xdg-open)" && command -v explorer.exe >/dev/null 2>&1 &&
+		grep -q 'open_wsl' "$opener" 2>/dev/null; then
+		# xdg-utils 1.2 detects WSL itself; BROWSER stays unset on purpose.
+		log_skip "wslview unavailable; xdg-open opens URLs through explorer.exe"
+	else
+		log_warn "No WSL URL opener found; set BROWSER to open links in a Windows browser"
+	fi
 }

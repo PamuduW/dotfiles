@@ -180,6 +180,10 @@ Important boundaries:
   dependency, so `graphify watch` stops with "watchdog not installed"; keep a
   repository's code graph current with `graphify hook install` (git hooks that
   rebuild it after each commit, no LLM needed) or `graphify update .` instead.
+- uv chooses Graphify's interpreter from the installed Pythons that the
+  release's own `Requires-Python` accepts. Install and update never download a
+  Python. With no compatible interpreter, installation stops and uv names the
+  required range; install that Python with the system package manager first.
 
 ## Files changed outside the repository
 
