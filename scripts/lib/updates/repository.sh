@@ -67,12 +67,12 @@ shared_repo_status() {
 # --- Ordered update-step registry ---
 # Preview and apply both consume this registry. A step cannot appear in one
 # phase without declaring the handler used by the other phase.
-UPDATE_STEP_KEYS=(apt graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost chrome_headless markdownlint_cli2 cspell mermaid_cli cursor codex claude antigravity lazygit lazydocker node npm go ubuntu_sans_mono obsidian shared repository)
+UPDATE_STEP_KEYS=(apt graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost chrome_headless markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker node npm go ubuntu_sans_mono obsidian shared repository)
 declare -gA UPDATE_STEP_LABEL=(
 	[apt]='apt packages' [graphify]='Graphify CLI' [boost]='Boost CLI'
 	[kubeconform]='Kubeconform' [tflint]='TFLint' [zizmor]='zizmor'
 	[vale]='Vale' [yt_dlp]='yt-dlp' [trivy]='Trivy' [infracost]='Infracost' [chrome_headless]='Chrome headless shell'
-	[markdownlint_cli2]='markdownlint-cli2' [cspell]='CSpell' [mermaid_cli]='Mermaid CLI'
+	[markdownlint_cli2]='markdownlint-cli2' [cspell]='CSpell' [mermaid_cli]='Mermaid CLI' [playwright_cli]='Playwright CLI'
 	[cursor]='Cursor CLI' [codex]='Codex CLI' [claude]='Claude CLI'
 	[antigravity]='Antigravity CLI'
 	[lazygit]='lazygit' [lazydocker]='lazydocker'
@@ -84,7 +84,7 @@ declare -gA UPDATE_STEP_CHECK=(
 	[kubeconform]=check_kubeconform [tflint]=check_tflint [zizmor]=check_zizmor
 	[vale]=check_vale [yt_dlp]=check_yt_dlp [trivy]=check_trivy [infracost]=check_infracost
 	[chrome_headless]=check_chrome_headless
-	[markdownlint_cli2]=check_markdownlint_cli2 [cspell]=check_cspell [mermaid_cli]=check_mermaid_cli
+	[markdownlint_cli2]=check_markdownlint_cli2 [cspell]=check_cspell [mermaid_cli]=check_mermaid_cli [playwright_cli]=check_playwright_cli
 	[cursor]=check_cursor_cli [codex]=check_codex_cli [claude]=check_claude_cli
 	[antigravity]=check_antigravity_cli
 	[lazygit]=check_lazygit [lazydocker]=check_lazydocker
@@ -98,7 +98,7 @@ declare -gA UPDATE_STEP_APPLY=(
 	[kubeconform]=upgrade_kubeconform [tflint]=upgrade_tflint [zizmor]=upgrade_zizmor
 	[vale]=upgrade_vale [yt_dlp]=upgrade_yt_dlp [trivy]=upgrade_trivy [infracost]=upgrade_infracost
 	[chrome_headless]=upgrade_chrome_headless
-	[markdownlint_cli2]=upgrade_markdownlint_cli2 [cspell]=upgrade_cspell [mermaid_cli]=upgrade_mermaid_cli
+	[markdownlint_cli2]=upgrade_markdownlint_cli2 [cspell]=upgrade_cspell [mermaid_cli]=upgrade_mermaid_cli [playwright_cli]=upgrade_playwright_cli
 	[cursor]=upgrade_cursor_cli [codex]=upgrade_codex_cli [claude]=upgrade_claude_cli
 	[antigravity]=upgrade_antigravity_cli
 	[lazygit]=upgrade_lazygit [lazydocker]=upgrade_lazydocker
@@ -112,7 +112,7 @@ declare -gA UPDATE_STEP_RETRY=(
 	[kubeconform]='dotfiles update' [tflint]='dotfiles update' [zizmor]='dotfiles update'
 	[vale]='dotfiles update' [yt_dlp]='dotfiles update' [trivy]='dotfiles update' [infracost]='dotfiles update'
 	[chrome_headless]='dotfiles update'
-	[markdownlint_cli2]='dotfiles update' [cspell]='dotfiles update' [mermaid_cli]='dotfiles update'
+	[markdownlint_cli2]='dotfiles update' [cspell]='dotfiles update' [mermaid_cli]='dotfiles update' [playwright_cli]='dotfiles update'
 	[codex]='dotfiles update' [claude]='claude update' [antigravity]='agy update'
 	[lazygit]='dotfiles update' [lazydocker]='dotfiles update'
 	[node]='nvm install --lts' [npm]='nvm install-latest-npm'

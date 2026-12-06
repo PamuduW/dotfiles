@@ -2,7 +2,7 @@
 
 ## Registry
 
-`scripts/lib/components/registry.sh` defines the 33 component keys,
+`scripts/lib/components/registry.sh` defines the 34 component keys,
 labels, plan details, descriptions, package tags, dependencies, and installation
 order. Keep those records synchronized with probes, install dispatch, update
 logic, Command lib, Package lib, and user documentation.
@@ -14,10 +14,10 @@ logic, Command lib, Package lib, and user documentation.
 | Containers | `docker`, `portainer`, `lazydocker` |
 | Development tools | `graphify_cli`, `boost_cli`, `lazygit`, `kubeconform`, `tflint`, `zizmor`, `trivy`, `infracost`, `chrome_headless` |
 | Writing and documents | `vale`, `yt_dlp`, `markdownlint_cli2`, `cspell`, `mermaid_cli` |
-| Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli` |
+| Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli` |
 | Desktop and shell | `ubuntu_sans_mono_fonts`, `obsidian`, `dotfiles`, `wsl_conf` |
 
-Git identity is disabled by default. Other components
+Git identity and Playwright CLI are disabled by default. Other components
 start selected. Dependencies are enforced by the registry; Portainer and
 lazydocker depend on Docker, and Stow deployment depends on system packages.
 
@@ -60,7 +60,7 @@ ownership needs both the link into that directory and the stamp. The stowed
 `ARCHIFY_UPDATE_CHECK_DISABLED=1` so Archify does not check GitHub on every
 render. Agentbot installs the skill itself.
 
-markdownlint-cli2, CSpell and Mermaid CLI share the npm installer
+markdownlint-cli2, CSpell, Mermaid CLI and Playwright CLI share the npm installer
 (`scripts/lib/installers/npm_cli.sh`) and its row table (`NPM_CLI_TOOLS` in
 `scripts/lib/managed_tool_state.sh`). Each is the latest npm release,
 installed with `--ignore-scripts` into its own prefix under
@@ -71,6 +71,19 @@ CLI's wrapper sets `PUPPETEER_EXECUTABLE_PATH` to the Chrome headless shell
 unless the caller set it, so Puppeteer's own Chrome is never downloaded; its
 npm dependencies alone are about 460 MB. Rules, dictionaries and Mermaid
 configuration belong to each repository.
+
+Playwright CLI (`playwright-cli`, from `@playwright/cli`) lets agents open
+pages, click, fill, assert and save screenshots. It is off by default. Its
+wrapper exports `NO_UPDATE_NOTIFIER=1`, because the CLI's daily update notice
+advises `npm install -g`, which would bypass Dotfiles ownership. When the
+Chrome headless shell is installed and the caller has not chosen a browser,
+the wrapper also sets `PLAYWRIGHT_MCP_BROWSER=chromium` and
+`PLAYWRIGHT_MCP_EXECUTABLE_PATH` to it, so no Playwright browser is
+downloaded. A `--browser`, `--executable-path` or `--config` option, or another
+browser in `PLAYWRIGHT_MCP_BROWSER`, turns these defaults off. A project's
+`.playwright/cli.config.json` does not: environment variables take precedence
+over it, so set the browser on the command line there. Never run its
+`install --skills` initializer: Agentbot installs the official skill.
 
 ## direnv
 

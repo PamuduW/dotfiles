@@ -340,7 +340,7 @@ chrome_headless_is_dotfiles_owned() {
 
 # --- npm CLIs: Node command-line tools, each in its own Dotfiles prefix ---
 #
-# markdownlint-cli2, CSpell and Mermaid CLI. Each is the
+# markdownlint-cli2, CSpell, Mermaid CLI and Playwright CLI. Each is the
 # latest npm release, installed with its dependencies into its own prefix
 # under ~/.local/share/dotfiles-npm, with a wrapper there that ~/.local/bin
 # links to, and an ownership stamp. nvm's global folder is not used: it
@@ -351,6 +351,7 @@ NPM_CLI_TOOLS=(
 	'markdownlint_cli2|markdownlint-cli2|markdownlint-cli2|markdownlint-cli2'
 	'cspell|CSpell|cspell|cspell'
 	'mermaid_cli|Mermaid CLI|@mermaid-js/mermaid-cli|mmdc'
+	'playwright_cli|Playwright CLI|@playwright/cli|playwright-cli'
 )
 
 # npm_cli_field <key> <label|package|binary>

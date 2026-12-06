@@ -48,7 +48,7 @@ The update report separates installed, available, and action. Remote checks run
 through bounded helpers so one stalled tool does not freeze the full report.
 Managed update modules cover apt, Graphify, Boost, Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy, Infracost,
 Chrome headless shell,
-markdownlint-cli2, CSpell, Mermaid CLI, Cursor, Codex, Claude, Antigravity,
+markdownlint-cli2, CSpell, Mermaid CLI, Playwright CLI, Cursor, Codex, Claude, Antigravity,
 lazygit, lazydocker, Node.js, npm, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
 
 The runtime updates require an installed nvm default for Node, an active
@@ -75,12 +75,32 @@ feature flag to false, so nothing replaces the binary behind the marker.
 Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy and Infracost follow the same marker rule and move to a newer
 release only when its digest verifies. The Chrome headless shell follows the
 same marker rule and moves to Chrome for Testing's newest Stable build, and
-markdownlint-cli2, CSpell and Mermaid CLI to the newest npm release.
+markdownlint-cli2, CSpell, Mermaid CLI and Playwright CLI to the newest npm release.
 Codex updates only an active standalone installation. External or
 shadowed commands are preserved and reported. Antigravity compares
 `agy --version` with the version in its release manifest and updates through
 `agy update`; the CLI also updates itself in the background, so the row can
 move between runs without Dotfiles doing anything.
+
+## Version managers
+
+Updating a runtime and updating the manager that installs it are separate.
+Dotfiles updates Node, npm, Go and Graphify, but it never updates nvm, asdf
+or uv themselves after installing them. There is no automatic manager update:
+one would need ownership checks, a preview, version verification and
+rollback first.
+
+| Manager | Dotfiles installs it | Dotfiles updates it | Manual update | Rollback |
+|---|---|---|---|---|
+| nvm | When missing, from the reviewed 0.41.0 installer | No; it updates Node through nvm | In a clean `~/.nvm` checkout, fetch tags and check out the reviewed tag; never force over local changes | Check out the previous tag; Node directories stay |
+| asdf | When missing, or replacing the old Bash version, from the latest release after its SHA-256 digest verifies | No; it updates Go through asdf | Replace `~/.asdf/bin/asdf` with the release binary after its digest verifies | Keep the previous binary beside it until the new one reports its version |
+| uv | When missing, through the Graphify installer | No; it updates Graphify through uv | `uv self update VERSION`, only for a standalone install | Keep the previous `uv` and `uvx` executables |
+| GitHub CLI (user-local) | No; the APT `gh` is separate | No | Fetch the exact release asset, check its digest, replace the binary, update its vendor receipt | Keep the previous binary and receipt |
+
+Compare manager versions with their official release pages. Check APT
+backlogs against distribution security notices rather than upstream
+version numbers. After a manager update, open a new shell and confirm the
+manager version, the default Node or Go version, and the managed npm tools.
 
 ## Timing
 

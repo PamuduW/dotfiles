@@ -35,12 +35,13 @@ serve() {
 			done
 			printf 'install:%s\n' "$spec" >>"$TEST_URL_LOG"
 			[[ "${NPM_INSTALL_FAILS:-0}" != 1 ]] || return 1
-			for key in markdownlint_cli2 cspell mermaid_cli; do
+			for key in markdownlint_cli2 cspell mermaid_cli playwright_cli; do
 				[[ "$spec" == "$(npm_cli_field "$key" package)@"* ]] || continue
 				binary="$(npm_cli_field "$key" binary)"
 				mkdir -p "$prefix/node_modules/.bin"
 				printf '%s\n' '#!/usr/bin/env bash' \
 					'if [[ "${1:-}" == --env ]]; then echo "${PUPPETEER_EXECUTABLE_PATH:-unset}"; exit; fi' \
+					'if [[ "${1:-}" == --pw-env ]]; then echo "${PLAYWRIGHT_MCP_BROWSER:-unset}|${PLAYWRIGHT_MCP_EXECUTABLE_PATH:-unset}|${NO_UPDATE_NOTIFIER:-unset}"; exit; fi' \
 					"echo '$SERVED_REPORTED'" "exit ${NPM_PROBE_EXIT:-0}" >"$prefix/node_modules/.bin/$binary"
 				chmod +x "$prefix/node_modules/.bin/$binary"
 			done
@@ -66,7 +67,7 @@ own() {
 
 test_fresh_install_links_a_wrapper_into_its_own_prefix() (
 	local key binary package
-	for key in markdownlint_cli2 cspell mermaid_cli; do
+	for key in markdownlint_cli2 cspell mermaid_cli playwright_cli; do
 		reset_home
 		binary="$(npm_cli_field "$key" binary)"
 		package="$(npm_cli_field "$key" package)"
@@ -100,6 +101,24 @@ test_mermaid_wrapper_uses_the_chrome_headless_shell() (
 	serve 10.3.6
 	install_npm_cli cspell >/dev/null || return 1
 	! grep -q PUPPETEER "$HOME/.local/share/dotfiles-npm/cspell/bin/cspell"
+)
+
+test_playwright_wrapper_uses_the_chrome_headless_shell_and_no_update_notice() (
+	reset_home
+	serve 0.1.25
+	install_npm_cli playwright_cli >/dev/null || return 1
+	[[ "$("$HOME/.local/bin/playwright-cli" --pw-env)" == 'unset|unset|1' ]] || return 1
+
+	mkdir -p "$HOME/.local/bin"
+	printf '%s\n' '#!/usr/bin/env bash' >"$HOME/.local/bin/chrome-headless-shell"
+	chmod +x "$HOME/.local/bin/chrome-headless-shell"
+	[[ "$("$HOME/.local/bin/playwright-cli" --pw-env)" == "chromium|$HOME/.local/bin/chrome-headless-shell|1" ]] || return 1
+	# An explicit browser choice wins.
+	[[ "$(PLAYWRIGHT_MCP_BROWSER=firefox PLAYWRIGHT_MCP_EXECUTABLE_PATH=/opt/fx \
+		"$HOME/.local/bin/playwright-cli" --pw-env)" == 'firefox|/opt/fx|1' ]] || return 1
+	[[ "$(PLAYWRIGHT_MCP_BROWSER=firefox "$HOME/.local/bin/playwright-cli" --pw-env)" == 'firefox|unset|1' ]] || return 1
+	[[ "$("$HOME/.local/bin/playwright-cli" --pw-env --browser=webkit)" == 'unset|unset|1' ]] || return 1
+	! grep -q PUPPETEER "$HOME/.local/share/dotfiles-npm/playwright_cli/bin/playwright-cli"
 )
 
 test_a_failed_npm_install_leaves_nothing() (
@@ -183,8 +202,8 @@ test_update_check_reports_installed_available_and_action() (
 
 test_wrappers_route_to_each_tool() (
 	local name
-	for name in check_markdownlint_cli2 check_cspell check_mermaid_cli \
-		upgrade_markdownlint_cli2 upgrade_cspell upgrade_mermaid_cli; do
+	for name in check_markdownlint_cli2 check_cspell check_mermaid_cli check_playwright_cli \
+		upgrade_markdownlint_cli2 upgrade_cspell upgrade_mermaid_cli upgrade_playwright_cli; do
 		declare -F "$name" >/dev/null || return 1
 	done
 )
@@ -256,6 +275,7 @@ expect_success 'npm link and stamp publication failures restore the working pref
 
 expect_success 'each npm CLI installs into its own prefix behind a linked wrapper' test_fresh_install_links_a_wrapper_into_its_own_prefix
 expect_success 'the Mermaid CLI wrapper uses the Chrome headless shell unless told otherwise' test_mermaid_wrapper_uses_the_chrome_headless_shell
+expect_success 'the Playwright CLI wrapper uses the Chrome headless shell and no update notice' test_playwright_wrapper_uses_the_chrome_headless_shell_and_no_update_notice
 expect_success 'a failed npm install leaves nothing behind' test_a_failed_npm_install_leaves_nothing
 expect_success 'a command reporting another version is refused' test_a_command_reporting_another_version_is_refused
 expect_success 'an external command is preserved, forced or not' test_an_external_command_is_preserved_even_when_forced
