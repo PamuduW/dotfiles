@@ -38,9 +38,9 @@ upgrade_graphify_cli() {
 	# fails and the retry with the system certificate store is the path that
 	# works, so the first error is shown only if the retry fails too.
 	first="$(mktemp)"
-	if ! "$uv_cmd" tool upgrade graphifyy >"$first" 2>&1; then
+	if ! "$uv_cmd" tool upgrade --no-python-downloads graphifyy >"$first" 2>&1; then
 		_run_quiet_command 'uv tool upgrade graphifyy --system-certs' \
-			"$uv_cmd" tool upgrade graphifyy --system-certs || status=$?
+			"$uv_cmd" tool upgrade --no-python-downloads graphifyy --system-certs || status=$?
 		if ((status != 0)); then
 			echo "  The first attempt, without --system-certs:" >&2
 			sed 's/^/    /' "$first" >&2
@@ -61,8 +61,10 @@ upgrade_graphify_cli() {
 	fi
 }
 
+# Graphify's interpreter is uv's choice among installed Pythons, checked
+# against the release's own Requires-Python; no floor is repeated here.
 ensure_graphify_uv() {
-	local py_version py_major py_minor tmp
+	local tmp
 	if graphify_uv_command >/dev/null 2>&1; then
 		return 0
 	fi
@@ -71,20 +73,6 @@ ensure_graphify_uv() {
 		echo "  curl is required to install uv for Graphify." >&2
 		return 1
 	}
-	command -v python3 >/dev/null 2>&1 || {
-		echo "  python3 is required to install Graphify." >&2
-		return 1
-	}
-	py_version="$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')" || {
-		echo "  Could not determine the installed Python version." >&2
-		return 1
-	}
-	py_major="${py_version%%.*}"
-	py_minor="${py_version#*.}"
-	if ((py_major < 3 || (py_major == 3 && py_minor < 10))); then
-		echo "  Graphify requires Python 3.10 or newer; found ${py_version}." >&2
-		return 1
-	fi
 
 	tmp="$(mktemp)"
 	if ! curl -LsSf "$GRAPHIFY_UV_INSTALL_URL" >"$tmp"; then
@@ -123,7 +111,8 @@ install_graphify_cli() {
 	ensure_graphify_uv || return 1
 	uv_cmd="$(graphify_uv_command)" || return 1
 	log_step "Install Graphify CLI (graphifyy)"
-	if ! _run_quiet_command "Graphify CLI install" "$uv_cmd" tool install graphifyy; then
+	if ! _run_quiet_command "Graphify CLI install" "$uv_cmd" tool install --no-python-downloads graphifyy; then
+		echo "  Graphify needs an installed Python that its release supports; this installer does not download Python." >&2
 		return 1
 	fi
 
@@ -131,6 +120,6 @@ install_graphify_cli() {
 		log_ok "Graphify CLI installed at ${graphify_cmd}"
 		return 0
 	fi
-	echo "  Graphify installed, but graphify is not on PATH. Add ${HOME}/.local/bin to PATH, then retry: uv tool install graphifyy" >&2
+	echo "  Graphify installed, but graphify is not on PATH. Add ${HOME}/.local/bin to PATH, then retry: uv tool install --no-python-downloads graphifyy" >&2
 	return 1
 }

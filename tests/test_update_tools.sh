@@ -438,13 +438,13 @@ test_graphify_upgrade_uses_uv_tool_upgrade() (
 		printf 'uv:%s\n' "$*" >>"$calls"
 		case "$*" in
 		'tool list') printf '%s\n' 'graphifyy v1.2.3' ;;
-		'tool upgrade graphifyy') printf 'graphify 1.2.4\n' >"$release" ;;
+		'tool upgrade --no-python-downloads graphifyy') printf 'graphify 1.2.4\n' >"$release" ;;
 		*) return 97 ;;
 		esac
 	}
 	upgrade_result_set() { printf 'result:%s\n' "$1" >>"$calls"; }
 	output="$(upgrade_graphify_cli)" || return 1
-	grep -Fqx 'uv:tool upgrade graphifyy' "$calls" || return 1
+	grep -Fqx 'uv:tool upgrade --no-python-downloads graphifyy' "$calls" || return 1
 	! grep -Fq 'agentbot:' "$calls" || return 1
 	# A new release is an update, not "checked/no change".
 	grep -Fq '[OK] Graphify CLI updated (graphify 1.2.3 -> graphify 1.2.4)' <<<"$output" || return 1
@@ -459,7 +459,7 @@ test_graphify_upgrade_with_nothing_new_is_already_current() (
 	uv() {
 		case "$*" in
 		'tool list') printf '%s\n' 'graphifyy v1.2.3' ;;
-		'tool upgrade graphifyy') return 0 ;;
+		'tool upgrade --no-python-downloads graphifyy') return 0 ;;
 		*) return 97 ;;
 		esac
 	}
@@ -477,14 +477,14 @@ test_graphify_upgrade_retries_with_system_certs_after_failure() (
 		printf 'uv:%s\n' "$*" >>"$calls"
 		case "$*" in
 		'tool list') printf '%s\n' 'graphifyy v1.2.3' ;;
-		'tool upgrade graphifyy') return 23 ;;
-		'tool upgrade graphifyy --system-certs') return 0 ;;
+		'tool upgrade --no-python-downloads graphifyy') return 23 ;;
+		'tool upgrade --no-python-downloads graphifyy --system-certs') return 0 ;;
 		*) return 97 ;;
 		esac
 	}
 	output="$(upgrade_graphify_cli)" || return 1
-	[[ "$(sed -n '2p' "$calls")" == 'uv:tool upgrade graphifyy' ]] || return 1
-	[[ "$(sed -n '3p' "$calls")" == 'uv:tool upgrade graphifyy --system-certs' ]] || return 1
+	[[ "$(sed -n '2p' "$calls")" == 'uv:tool upgrade --no-python-downloads graphifyy' ]] || return 1
+	[[ "$(sed -n '3p' "$calls")" == 'uv:tool upgrade --no-python-downloads graphifyy --system-certs' ]] || return 1
 	[[ "$(wc -l <"$calls")" -eq 3 ]] || return 1
 	grep -Fq 'Graphify CLI already current' <<<"$output"
 )
@@ -495,11 +495,11 @@ test_graphify_first_attempt_error_is_quiet_when_the_retry_works() (
 	uv() {
 		case "$*" in
 		'tool list') printf '%s\n' 'graphifyy v1.2.3' ;;
-		'tool upgrade graphifyy')
+		'tool upgrade --no-python-downloads graphifyy')
 			echo 'invalid peer certificate: UnknownIssuer' >&2
 			return 2
 			;;
-		'tool upgrade graphifyy --system-certs') return 0 ;;
+		'tool upgrade --no-python-downloads graphifyy --system-certs') return 0 ;;
 		*) return 97 ;;
 		esac
 	}
@@ -515,14 +515,14 @@ test_graphify_upgrade_failure_has_copyable_retry_command() (
 		printf 'uv:%s\n' "$*" >>"$calls"
 		case "$*" in
 		'tool list') printf '%s\n' 'graphifyy v1.2.3' ;;
-		'tool upgrade graphifyy') return 23 ;;
+		'tool upgrade --no-python-downloads graphifyy') return 23 ;;
 		*) return 97 ;;
 		esac
 	}
 	C_RED=$'\033[31m' C_RESET=$'\033[0m'
-	output="$(_run_upgrade_step 'Graphify CLI' 'uv tool upgrade graphifyy' upgrade_graphify_cli 2>&1)"
-	grep -Fqx 'uv:tool upgrade graphifyy' "$calls"
-	grep -Fq 'retry manually: uv tool upgrade graphifyy' <<<"$output" || return 1
+	output="$(_run_upgrade_step 'Graphify CLI' 'uv tool upgrade --no-python-downloads graphifyy' upgrade_graphify_cli 2>&1)"
+	grep -Fqx 'uv:tool upgrade --no-python-downloads graphifyy' "$calls"
+	grep -Fq 'retry manually: uv tool upgrade --no-python-downloads graphifyy' <<<"$output" || return 1
 	! grep -Fq "Agentbot's Graphify integration" <<<"$output"
 )
 

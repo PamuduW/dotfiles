@@ -107,7 +107,7 @@ declare -gA UPDATE_STEP_APPLY=(
 	[shared]=_apply_repository_update_step [repository]=_apply_repository_update_step
 )
 declare -gA UPDATE_STEP_RETRY=(
-	[apt]='sudo apt-get upgrade' [graphify]='uv tool upgrade graphifyy'
+	[apt]='sudo apt-get upgrade' [graphify]='uv tool upgrade --no-python-downloads graphifyy'
 	[boost]='dotfiles update' [cursor]='dotfiles update'
 	[kubeconform]='dotfiles update' [tflint]='dotfiles update' [zizmor]='dotfiles update'
 	[vale]='dotfiles update' [yt_dlp]='dotfiles update' [trivy]='dotfiles update' [infracost]='dotfiles update'
