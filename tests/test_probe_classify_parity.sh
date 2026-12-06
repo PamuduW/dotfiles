@@ -313,6 +313,9 @@ test_remaining_readings_parity() {
 		want="$(_comp_classify_git_identity "$name" "$email")"
 		got="$(py "pc.git_identity(name='$name', email='$email')")"
 		compare "git_identity [$row]" "$want" "$got"
+		want="$(_comp_classify_git_identity "$name" "$email" 1)"
+		got="$(py "pc.git_identity(name='$name', email='$email', includes=True)")"
+		compare "git_identity includes [$row]" "$want" "$got"
 	done
 
 	local p i v
