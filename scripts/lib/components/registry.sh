@@ -267,7 +267,7 @@ comp_define playwright_cli \
 	--detail 'latest npm release, own prefix; off by default' \
 	--depends 'nodejs' \
 	--order 13 \
-	--desc $'Installs the latest @playwright/cli into ~/.local/share/dotfiles-npm, linked\nfrom ~/.local/bin, so agents can open pages, click, fill, assert and take\nscreenshots. Uses the Chrome headless shell component; no browser is\ndownloaded. Off by default. Agentbot installs its official skill.'
+	--desc $'Installs the latest @playwright/cli into ~/.local/share/dotfiles-npm for\nagent browser automation on the Chrome headless shell. See docs/components.md.'
 
 comp_define lazydocker \
 	--label 'lazydocker (docker TUI)' \

@@ -82,7 +82,8 @@ the wrapper also sets `PLAYWRIGHT_MCP_BROWSER=chromium` and
 downloaded. A `--browser`, `--executable-path` or `--config` option, or another
 browser in `PLAYWRIGHT_MCP_BROWSER`, turns these defaults off. A project's
 `.playwright/cli.config.json` does not: environment variables take precedence
-over it, so set the browser on the command line there. Never run its
+over it, so set the browser on the command line there. Without the Chrome
+headless shell component it has no browser of its own. Never run its
 `install --skills` initializer: Agentbot installs the official skill.
 
 ## direnv
