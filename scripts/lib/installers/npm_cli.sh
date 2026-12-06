@@ -5,15 +5,17 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tool_resolve.sh"
 
 # shellcheck source=scripts/lib/installers/activation.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
-# markdownlint-cli2, CSpell and Mermaid CLI: the latest npm release of each,
+# markdownlint-cli2, CSpell, Mermaid CLI and Playwright CLI: the latest npm release of each,
 # installed with its dependencies into its own prefix under
 # ~/.local/share/dotfiles-npm. The rows are in NPM_CLI_TOOLS
 # (managed_tool_state.sh).
 #
 # npm checks every downloaded tarball against the registry's integrity hash.
-# Package install scripts never run (--ignore-scripts): none of the three
-# needs one, and Puppeteer's would download a second Chrome. Mermaid CLI uses
-# the Chrome headless shell Dotfiles installs instead.
+# Package install scripts never run (--ignore-scripts): none of them
+# needs one, and Puppeteer's would download a second Chrome. Mermaid CLI and
+# Playwright CLI use the Chrome headless shell Dotfiles installs instead.
+# Playwright CLI's npm update notice is off: it advises `npm install -g`, which
+# would bypass this ownership.
 #
 # Dotfiles owns the executable and nothing else: no .markdownlint-cli2 file,
 # no CSpell dictionary or configuration, no Mermaid configuration. Those belong
@@ -32,8 +34,8 @@ npm_cli_latest_version() {
 	printf '%s\n' "$version"
 }
 
-# The wrapper ~/.local/bin links to. Mermaid CLI's gets the Chrome headless
-# shell unless the caller chose a browser.
+# The wrapper ~/.local/bin links to. Mermaid CLI's and Playwright CLI's get the
+# Chrome headless shell unless the caller chose a browser.
 _npm_cli_write_wrapper() {
 	local key="$1" prefix="$2" binary
 	binary="$(npm_cli_field "$key" binary)"
@@ -44,6 +46,15 @@ _npm_cli_write_wrapper() {
 			# shellcheck disable=SC2016  # Expanded when the wrapper runs.
 			printf '%s\n' 'if [[ -z "${PUPPETEER_EXECUTABLE_PATH:-}" && -x "$HOME/.local/bin/chrome-headless-shell" ]]; then' \
 				'	export PUPPETEER_EXECUTABLE_PATH="$HOME/.local/bin/chrome-headless-shell"' 'fi'
+		fi
+		if [[ "$key" == playwright_cli ]]; then
+			# The headless shell is Chromium: never pair it with another browser choice.
+			# shellcheck disable=SC2016  # Expanded when the wrapper runs.
+			printf '%s\n' 'export NO_UPDATE_NOTIFIER=1' 'chosen=' \
+				'for arg in "$@"; do case "$arg" in --browser* | --executable-path* | --config*) chosen=1 ;; esac; done' \
+				'if [[ -z "$chosen" && -z "${PLAYWRIGHT_MCP_EXECUTABLE_PATH:-}" && "${PLAYWRIGHT_MCP_BROWSER:-chromium}" == chromium && -x "$HOME/.local/bin/chrome-headless-shell" ]]; then' \
+				'	export PLAYWRIGHT_MCP_BROWSER=chromium' \
+				'	export PLAYWRIGHT_MCP_EXECUTABLE_PATH="$HOME/.local/bin/chrome-headless-shell"' 'fi'
 		fi
 		printf 'exec "%s/node_modules/.bin/%s" "$@"\n' "$(npm_cli_root "$key")" "$binary"
 	} >"$prefix/bin/$binary"
@@ -184,6 +195,8 @@ upgrade_npm_cli() {
 check_markdownlint_cli2() { check_npm_cli markdownlint_cli2; }
 check_cspell() { check_npm_cli cspell; }
 check_mermaid_cli() { check_npm_cli mermaid_cli; }
+check_playwright_cli() { check_npm_cli playwright_cli; }
 upgrade_markdownlint_cli2() { upgrade_npm_cli markdownlint_cli2; }
 upgrade_cspell() { upgrade_npm_cli cspell; }
 upgrade_mermaid_cli() { upgrade_npm_cli mermaid_cli; }
+upgrade_playwright_cli() { upgrade_npm_cli playwright_cli; }

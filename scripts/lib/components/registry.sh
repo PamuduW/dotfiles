@@ -261,6 +261,14 @@ comp_define mermaid_cli \
 	--order 13 \
 	--desc $'Installs the latest Mermaid CLI into ~/.local/share/dotfiles-npm, linked from\n~/.local/bin. Renders through the Chrome headless shell component; no second\nChrome is downloaded. About 460 MB of npm dependencies.'
 
+comp_define playwright_cli \
+	--label 'Playwright CLI (browser automation for agents)' \
+	--plan 'Playwright CLI' \
+	--detail 'latest npm release, own prefix; off by default' \
+	--depends 'nodejs' \
+	--order 13 \
+	--desc $'Installs the latest @playwright/cli into ~/.local/share/dotfiles-npm for\nagent browser automation on the Chrome headless shell. See docs/components.md.'
+
 comp_define lazydocker \
 	--label 'lazydocker (docker TUI)' \
 	--plan 'lazydocker' \
@@ -446,9 +454,10 @@ comp_registry_init() {
 		COMP_ON["$_key"]=1
 	done
 
-	# Identity remains an explicit user decision. All other setup components
-	# start selected.
+	# Identity remains an explicit user decision, and Playwright CLI is an
+	# optional agent capability. All other setup components start selected.
 	COMP_ON[git_identity]=0
+	COMP_ON[playwright_cli]=0
 }
 
 # Non-interactive: honor DOTFILES_COMPONENTS (comma-separated COMP_KEYS);

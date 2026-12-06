@@ -87,7 +87,7 @@ test_global_ignores_are_added_once_and_keep_existing_lines() (
 	configure_git_settings >/dev/null || return 1
 	configure_git_settings >/dev/null || return 1
 
-	[[ "$(cat "$ignore")" == $'**/.claude/settings.local.json\n**/.boost/hook-meta/\n**/.vibe-wise/' ]]
+	[[ "$(cat "$ignore")" == $'**/.claude/settings.local.json\n**/.boost/hook-meta/\n**/.vibe-wise/\n**/.playwright-cli/' ]]
 )
 
 test_ssh_protocol_does_not_require_an_https_helper() (

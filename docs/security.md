@@ -31,7 +31,7 @@
   (updated 2026-10-05) and [GHSA-gg6h-894w-4m9c](https://github.com/advisories/GHSA-gg6h-894w-4m9c)
   (updated 2026-10-28). Installation still skips package scripts; review these
   overrides when upstream changes its dependency constraints.
-- markdownlint-cli2, CSpell and Mermaid CLI install from npm, which checks each
+- markdownlint-cli2, CSpell, Mermaid CLI and Playwright CLI install from npm, which checks each
   tarball against the registry's integrity hash. Their dependencies follow the
   package's version ranges rather than a lockfile, and package install scripts
   never run.

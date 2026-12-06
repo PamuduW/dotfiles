@@ -91,9 +91,9 @@ configure_git_global_ignores() {
 	# patterns, so it is not stowed. Boost's Bash hook records every agent
 	# command under .boost/hook-meta/ in whatever directory the shell is in.
 	# VibeWise keeps notes about the learner in a project's .vibe-wise/, which
-	# must never be committed by accident.
+	# must never be committed by accident; nor must Playwright CLI's snapshots.
 	local file pattern added=0
-	local -a patterns=('**/.boost/hook-meta/' '**/.vibe-wise/')
+	local -a patterns=('**/.boost/hook-meta/' '**/.vibe-wise/' '**/.playwright-cli/')
 	file="$(git config --global --type=path --get core.excludesFile || true)"
 	[[ -n "$file" ]] || file="${XDG_CONFIG_HOME:-$HOME/.config}/git/ignore"
 	mkdir -p "$(dirname "$file")" || return 1

@@ -67,8 +67,9 @@ defaults.
 It also adds declared patterns to Git's global ignore file: the path in
 `core.excludesFile`, or `~/.config/git/ignore` when that is unset. The patterns
 are `**/.boost/hook-meta/`, where Boost's Bash hook records each agent command in
-whatever directory the shell is in, and `**/.vibe-wise/`, where VibeWise keeps
-its notes about the learner in a project. Missing lines are appended and
+whatever directory the shell is in, `**/.vibe-wise/`, where VibeWise keeps
+its notes about the learner in a project, and `**/.playwright-cli/`, where
+Playwright CLI writes page snapshots in the directory an agent runs it in. Missing lines are appended and
 existing lines are kept, so the file is not stowed.
 
 ## Validation

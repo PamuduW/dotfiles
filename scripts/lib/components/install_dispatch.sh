@@ -70,6 +70,10 @@ _comp_install_mermaid_cli() {
 	install_npm_cli mermaid_cli
 }
 
+_comp_install_playwright_cli() {
+	install_npm_cli playwright_cli
+}
+
 _comp_install_chrome_headless() {
 	install_chrome_headless
 }

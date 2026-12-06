@@ -753,7 +753,7 @@ _comp_probe_yt_dlp() { _comp_probe_release_cli yt_dlp; }
 _comp_probe_trivy() { _comp_probe_release_cli trivy; }
 _comp_probe_infracost() { _comp_probe_release_cli infracost; }
 
-# markdownlint-cli2, CSpell and Mermaid CLI: the same shape, from their table.
+# Every npm CLI tool: the same shape, from their table.
 _comp_probe_npm_cli() {
 	local key="$1" command_path='' ver='' rc=0 found=0 owned=0 binary
 	local timeout_seconds="${COMP_PROBE_TIMEOUT_SECONDS:-3}"
@@ -773,6 +773,7 @@ _comp_probe_npm_cli() {
 _comp_probe_markdownlint_cli2() { _comp_probe_npm_cli markdownlint_cli2; }
 _comp_probe_cspell() { _comp_probe_npm_cli cspell; }
 _comp_probe_mermaid_cli() { _comp_probe_npm_cli mermaid_cli; }
+_comp_probe_playwright_cli() { _comp_probe_npm_cli playwright_cli; }
 
 _comp_probe_chrome_headless() {
 	local command_path='' ver='' rc=0 found=0 owned=0
