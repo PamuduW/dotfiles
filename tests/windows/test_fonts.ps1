@@ -17,6 +17,11 @@ public static class DotfilesFonts {
 function Add-Type { param([string]$TypeDefinition) }
 $script:registrations = @{ 'Existing font (TrueType)' = 'preserve-me.ttf' }
 $script:copies = 0
+$script:writes = 0
+function Get-ItemProperty {
+    param([string]$LiteralPath, [string]$Name)
+    if ($script:registrations.ContainsKey($Name)) { [pscustomobject]@{ $Name = $script:registrations[$Name] } }
+}
 function Test-Path {
     param([string]$LiteralPath)
     if ($LiteralPath -like 'HKCU:*') { return $true }
@@ -30,6 +35,7 @@ function New-Item {
 function New-ItemProperty {
     param([string]$Path, [string]$Name, [string]$Value, [string]$PropertyType, [switch]$Force)
     $script:registrations[$Name] = $Value
+    $script:writes++
 }
 function Copy-Item {
     param([string]$LiteralPath, [string]$Destination, [switch]$Force)
@@ -54,8 +60,18 @@ try {
     if (!$first -or $script:registrations['Existing font (TrueType)'] -ne 'preserve-me.ttf') {
         throw 'Existing font registration was lost.'
     }
-    & $installer -FontDirectory $source
+    $writes = $script:writes
+    $repeat = & $installer -FontDirectory $source
     if ($script:copies -ne 1) { throw 'Identical install copied a registered font again.' }
+    if ($script:writes -ne $writes -or $repeat -notlike 'Ubuntu Sans Mono already installed*') {
+        throw 'Identical install rewrote the registration or reported an install.'
+    }
+    $script:registrations.Remove('Ubuntu Sans Mono Regular (TrueType)')
+    $restored = & $installer -FontDirectory $source
+    if ($script:registrations['Ubuntu Sans Mono Regular (TrueType)'] -ne $first -or
+        $restored -notlike 'Ubuntu Sans Mono installed*') {
+        throw 'A missing registration was not restored.'
+    }
     [IO.File]::WriteAllText($font, 'release two')
     & $installer -FontDirectory $source
     $second = $script:registrations['Ubuntu Sans Mono Regular (TrueType)']
@@ -63,7 +79,7 @@ try {
         [IO.File]::ReadAllText($second) -ne 'release two' -or $script:copies -ne 2) {
         throw 'Changed-byte upgrade did not retain the old file and activate the new file.'
     }
-    Write-Output 'Windows font preservation, repeat-install and changed-byte upgrade checks passed.'
+    Write-Output 'Windows font preservation, repeat-install, re-registration and changed-byte upgrade checks passed.'
 } finally {
     $env:LOCALAPPDATA = $previousAppData
     Microsoft.PowerShell.Management\Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

@@ -957,6 +957,18 @@ for key in go node npm ubuntu_sans_mono; do
 	expect_success "$key reports comparable and unknown release versions" test_update_version_comparison "$key"
 done
 
+test_current_font_update_reports_one_skip() (
+	local output result=''
+	ubuntu_sans_mono_installed_version() { printf '1.100\n'; }
+	ubuntu_sans_mono_latest_version() { printf '1.100\n'; }
+	install_ubuntu_sans_mono_windows() { [[ "${2:-}" == --quiet-current ]] || printf 'SKIP windows\n'; }
+	log_skip() { printf 'SKIP %s\n' "$*"; }
+	upgrade_result_set() { :; }
+	output="$(upgrade_ubuntu_sans_mono)" || return 1
+	[[ "$output" == "SKIP Ubuntu Sans Mono fonts already up to date (1.100)" ]]
+)
+expect_success 'current font update reports a single skip' test_current_font_update_reports_one_skip
+
 expect_success 'installed-version reports installed when the version command fails' test_installed_version_reports_installed_when_version_command_fails
 expect_success 'status and update share one tool resolver' test_status_and_update_share_one_tool_resolver
 expect_success 'downstream execution runs apt refresh first, then every managed step' test_downstream_executes_apt_first_then_every_managed_step
