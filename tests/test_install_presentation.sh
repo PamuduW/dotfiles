@@ -43,9 +43,23 @@ test_the_shell_notice_waits_for_a_reason() (
 	# The notice is about the operator's current shell being stale. Only the
 	# stow component changes what a login shell loads, so a run that installed
 	# docker was telling them to restart for nothing.
+	unset DOTFILES_SHELL_SNAPSHOT
 	declare -A INSTALL_COMPONENT_RESULT=([docker]=completed)
 	[[ -z "$(_install_shell_notice)" ]] || return 1
 	INSTALL_COMPONENT_RESULT[dotfiles]=completed
+	grep -Fq 'exec bash -l' <<<"$(_install_shell_notice)"
+)
+
+test_the_shell_notice_needs_changed_shell_files() (
+	# Stow completes on every run, so completing is not a reason by itself.
+	export HOME="$TEST_HARNESS_ROOT/shell-notice-home"
+	mkdir -p "$HOME"
+	printf 'one\n' >"$HOME/.bashrc"
+	declare -A INSTALL_COMPONENT_RESULT=([dotfiles]=completed)
+	DOTFILES_SHELL_SNAPSHOT="$(dotfiles_shell_config_snapshot)"
+	[[ -z "$(_install_shell_notice)" ]] || return 1
+	# A repository fast-forward changes .bashrc through the link, not stow.
+	printf 'two\n' >"$HOME/.bashrc"
 	grep -Fq 'exec bash -l' <<<"$(_install_shell_notice)"
 )
 
@@ -181,6 +195,7 @@ test_table_padding_survives_a_non_utf8_locale() (
 
 expect_success 'the closing line says how it went, in colour' test_the_closing_line_says_how_it_went_in_colour
 expect_success 'the shell notice waits for a reason to print' test_the_shell_notice_waits_for_a_reason
+expect_success 'the shell notice needs changed shell files' test_the_shell_notice_needs_changed_shell_files
 expect_success 'install legend uses semantic status colors' test_install_legend_uses_status_colors
 expect_success 'progress animation stays out of the log' test_progress_animation_stays_out_of_the_log
 expect_success 'install status markers use semantic colors' test_install_status_markers_use_semantic_colors

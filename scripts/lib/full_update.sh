@@ -346,6 +346,12 @@ cmd_full_update() {
 			;;
 		esac
 	done
+	# Before the repository step, which can change .bashrc, and carried across
+	# the restart that follows it; a fresh run never trusts an inherited value.
+	if [[ "$resumed" != true || -z "${DOTFILES_SHELL_SNAPSHOT:-}" ]]; then
+		DOTFILES_SHELL_SNAPSHOT="$(dotfiles_shell_config_snapshot)"
+		export DOTFILES_SHELL_SNAPSHOT
+	fi
 	if [[ "$DOTFILES_FORCE_REINSTALL" == 1 ]]; then
 		# The blank line the plan screen's own notice carries. It was supplied
 		# by the menu until that duplicate copy was removed, and the notice
