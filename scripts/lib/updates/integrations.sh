@@ -525,7 +525,7 @@ upgrade_ubuntu_sans_mono() {
 		return 0
 	fi
 	if ! _version_gt "$latest" "$installed"; then
-		install_ubuntu_sans_mono_windows "$HOME/.local/share/fonts/ubuntu-sans-mono" || return $?
+		install_ubuntu_sans_mono_windows "$HOME/.local/share/fonts/ubuntu-sans-mono" --quiet-current || return $?
 		log_skip "Ubuntu Sans Mono fonts already up to date (${installed})"
 		upgrade_result_set already-current
 		return 0

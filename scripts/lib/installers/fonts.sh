@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 
+# --quiet-current: say nothing when Windows already has the fonts, so a caller
+# that reports its own skip does not print a second one.
 install_ubuntu_sans_mono_windows() {
-	local font_dir="$1" script windows_dir encoded rc=0
+	local font_dir="$1" quiet="${2:-}" script windows_dir encoded output rc=0
 	if [[ -z "${WSL_DISTRO_NAME:-}${WSL_INTEROP:-}" ]] ||
 		! command -v powershell.exe >/dev/null 2>&1 || ! command -v wslpath >/dev/null 2>&1; then
 		log_warn "Windows font installation unavailable; install Ubuntu Sans Mono on Windows manually if needed"
@@ -21,11 +23,17 @@ command = "& {\n" + script + "\n} -FontDirectory '" + path + "'"
 print(base64.b64encode(command.encode("utf-16le")).decode("ascii"))
 PYENCODE
 	)" || return 1
-	log_step "Install Ubuntu Sans Mono for the current Windows user"
-	powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "$encoded" || rc=$?
+	[[ "$quiet" == --quiet-current ]] || log_step "Install Ubuntu Sans Mono for the current Windows user"
+	output="$(powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand "$encoded")" || rc=$?
+	output="${output//$'\r'/}"
 	if ((rc != 0)); then
+		[[ -z "$output" ]] || printf '%s\n' "$output"
 		log_warn "Windows font installation failed; WSL fonts are installed. Rerun the font component to retry"
 		return "$rc"
+	fi
+	if [[ "${output##*$'\n'}" == "Ubuntu Sans Mono already installed"* ]]; then
+		[[ "$quiet" == --quiet-current ]] || log_skip "Ubuntu Sans Mono already available to Windows apps"
+		return 0
 	fi
 	log_ok "Ubuntu Sans Mono available to Windows apps; restart VS Code or Terminal if needed"
 }
@@ -44,7 +52,7 @@ install_ubuntu_sans_mono_fonts() {
 	fi
 	if [[ "$mode" != --replace && -d "$font_dir" ]] && compgen -G "$font_dir/*.ttf" >/dev/null 2>&1 &&
 		skip_unless_forced "Ubuntu Sans Mono fonts already installed in $font_dir"; then
-		install_ubuntu_sans_mono_windows "$font_dir"
+		install_ubuntu_sans_mono_windows "$font_dir" --quiet-current
 		return $?
 	fi
 
