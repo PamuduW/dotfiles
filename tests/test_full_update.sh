@@ -25,6 +25,8 @@ source "$DOTFILES_SHARED_LIB/tui/report_table.sh"
 # shellcheck source=scripts/lib/installers/logging.sh
 source "$REPO_DIR/scripts/lib/installers/logging.sh"
 [[ -f "$REPO_DIR/scripts/lib/full_update.sh" ]] && source "$REPO_DIR/scripts/lib/full_update.sh"
+# From install_dispatch.sh, which the real command loads first.
+dotfiles_shell_config_snapshot() { printf 'snapshot-%s' "${TEST_SHELL_FILES:-a}"; }
 
 test_force_flag_reaches_the_installers_and_survives_a_restart() (
 	# The unattended equivalent of the plan screen's `x`. A repository change
@@ -339,6 +341,23 @@ test_success_runs_dotfiles_then_agentbot_full() (
 	[[ "$(<"$events")" == $'dotfiles:_dotfiles_approve_repo_update:true\nagentbot:full:confirm=yes\nagentbot:doctor:confirm=unset' ]]
 )
 
+test_the_shell_snapshot_predates_the_repository_step_and_survives_a_restart() (
+	# A fast-forward can change .bashrc, so the install's "restart your shell"
+	# notice compares against what was there before it, across the exec.
+	local events="$TEST_HARNESS_ROOT/full-update-snapshot.events"
+	: >"$events"
+	_dotfiles_run_update() {
+		printf '%s\n' "$(bash -c 'printf "%s" "${DOTFILES_SHELL_SNAPSHOT:-unset}"')" >>"$events"
+	}
+	full_update_print_identity() { :; }
+	full_update_run_agentbot() { :; }
+	full_update_postflight() { :; }
+
+	DOTFILES_SHELL_SNAPSHOT=inherited cmd_full_update >/dev/null || return 1
+	TEST_SHELL_FILES=b DOTFILES_SHELL_SNAPSHOT=snapshot-a \
+		cmd_full_update --resume-after-dotfiles-repo >/dev/null || return 1
+	[[ "$(<"$events")" == $'snapshot-a\nsnapshot-a' ]]
+)
 test_dotfiles_change_restarts_once_and_second_change_stops() (
 	local events="$TEST_HARNESS_ROOT/full-update-dotfiles-restart.events"
 	: >"$events"
@@ -505,6 +524,7 @@ expect_success 'a partial install is not reported as completed' test_a_partial_i
 expect_success 'install runs between the repository gate and downstream updates' test_install_runs_between_the_repository_gate_and_downstream_updates
 expect_success 'full-update runs Dotfiles, then one Agentbot full run' test_success_runs_dotfiles_then_agentbot_full
 expect_success 'Dotfiles repository change restarts once and a second change stops' test_dotfiles_change_restarts_once_and_second_change_stops
+expect_success 'the shell snapshot predates the repository step and survives a restart' test_the_shell_snapshot_predates_the_repository_step_and_survives_a_restart
 expect_success 'Agentbot repository change stops with rerun guidance' test_agentbot_repository_change_stops_with_guidance
 expect_success 'Agentbot failure status propagates unchanged' test_agentbot_failure_propagates_its_status
 expect_success 'a missing agentbot is reported, not silently skipped' test_missing_agentbot_is_reported_not_ignored

@@ -204,10 +204,27 @@ print_install_timing() {
 # the operator's, and every other component installs a binary the existing PATH
 # already finds. A run that installed docker was telling them to restart for
 # nothing.
+#
+# Stow completes on every run, though, and the stowed files are links into the
+# checkout, so whether the shell is stale is a question about content: did what
+# a login shell reads change since this command started? That also catches a
+# repository fast-forward that changed .bashrc without stow touching a link.
 _install_shell_notice() {
-	[[ "${INSTALL_COMPONENT_RESULT[dotfiles]:-}" == completed ]] || return 0
+	if [[ -n "${DOTFILES_SHELL_SNAPSHOT:-}" ]]; then
+		[[ "$(dotfiles_shell_config_snapshot)" != "$DOTFILES_SHELL_SNAPSHOT" ]] || return 0
+	else
+		[[ "${INSTALL_COMPONENT_RESULT[dotfiles]:-}" == completed ]] || return 0
+	fi
 	echo ""
 	echo "  Shell configuration changed. Run: exec bash -l"
+}
+
+# What a login shell reads, by content: a link's target is what counts.
+dotfiles_shell_config_snapshot() {
+	local file
+	for file in .bashrc .bash_aliases .inputrc .bash_profile; do
+		printf '%s:%s\n' "$file" "$(cksum <"$HOME/$file" 2>/dev/null || echo missing)"
+	done
 }
 
 run_install() {
@@ -215,6 +232,12 @@ run_install() {
 
 	local key failures=0
 	declare -gA INSTALL_COMPONENT_RESULT=()
+	# A full update takes this before its repository step; a direct install
+	# starts here.
+	if [[ -z "${DOTFILES_SHELL_SNAPSHOT:-}" ]]; then
+		declare -g DOTFILES_SHELL_SNAPSHOT
+		DOTFILES_SHELL_SNAPSHOT="$(dotfiles_shell_config_snapshot)"
+	fi
 
 	rt_print_header 'Installing' 'Dotfiles › Install Dotfiles › Installing'
 	_log_legend_line
