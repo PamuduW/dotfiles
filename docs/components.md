@@ -14,10 +14,11 @@ logic, Command lib, Package lib, and user documentation.
 | Containers | `docker`, `portainer`, `lazydocker` |
 | Development tools | `graphify_cli`, `boost_cli`, `lazygit`, `kubeconform`, `tflint`, `zizmor`, `trivy`, `infracost`, `chrome_headless` |
 | Writing and documents | `vale`, `yt_dlp`, `markdownlint_cli2`, `cspell`, `mermaid_cli` |
-| Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli` |
+| Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli`, `terraform_mcp` |
 | Desktop and shell | `ubuntu_sans_mono_fonts`, `obsidian`, `dotfiles`, `wsl_conf` |
 
-Git identity and Playwright CLI are disabled by default. Other components
+Git identity, Playwright CLI and the Terraform MCP server are disabled by
+default. Other components
 start selected. Dependencies are enforced by the registry; Portainer and
 lazydocker depend on Docker, and Stow deployment depends on system packages.
 
@@ -49,6 +50,17 @@ plugin. Its CLI update check on each run has no setting. zizmor runs
 offline; Kubeconform fetches schemas on demand unless pointed at local ones.
 Kubeconform checks schemas only and does not replace `kubectl
 --dry-run=server`.
+
+`terraform_mcp` installs HashiCorp's `terraform-mcp-server`
+(`scripts/lib/installers/terraform_mcp.sh`) to `~/.local/bin`, with the stamp
+`~/.local/share/dotfiles/terraform_mcp.version`. HashiCorp publishes it on
+releases.hashicorp.com rather than as GitHub assets, so the release must carry
+a `SHA256SUMS` file whose signature `gpg` verifies against HashiCorp's release
+key, pinned by fingerprint `C874 011F 0AB4 0511 0D02 1055 3436 5D94 72D7 468F`,
+before that file's checksum for the zip is trusted. Only the binary is
+extracted. Agentbot registers its `terraform_registry` MCP entry only once the
+binary exists, and runs it with the public registry toolset and an empty
+private HOME; no Terraform Cloud token or `~/.terraform.d` file is involved.
 
 `chrome_headless` installs the latest Stable build of Chrome for Testing's
 headless shell (`scripts/lib/installers/chrome_headless.sh`), the browser the
