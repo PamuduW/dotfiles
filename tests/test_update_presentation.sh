@@ -412,6 +412,19 @@ test_update_step_registry_has_stable_complete_pairs() (
 	done
 )
 
+test_update_command_loads_every_step_handler() {
+	# Break caught: the Terraform MCP step was registered, but `dotfiles
+	# update` loads its installers from its own list, which missed the file.
+	# The report dropped the row and apply stopped on "Invalid update-step
+	# registry". The fixture loads full-update, which hid it.
+	DOTFILES_SOURCE_ONLY=1 bash -c '
+		set -euo pipefail
+		source "$1"
+		dotfiles_load_command update
+		update_step_registry_validate
+	' _ "$REPO_DIR/bin/bin/dotfiles"
+}
+
 test_tui_runs_shared_update_without_submenu() (
 	local fake_dotfiles="$TEST_HARNESS_ROOT/fake-dotfiles"
 	local events="$TEST_HARNESS_ROOT/tui-update.events"
@@ -595,6 +608,7 @@ expect_success 'the update closes on what it spent' test_update_closes_on_what_i
 expect_success 'an upgrade step records its own wall clock' test_a_step_records_its_own_wall_clock
 expect_success 'update preview and summary share one captured snapshot' test_update_preview_and_summary_share_one_snapshot
 expect_success 'update registry has stable complete check and apply pairs' test_update_step_registry_has_stable_complete_pairs
+expect_success 'the update command alone loads every step handler' test_update_command_loads_every_step_handler
 expect_success 'the apt index is refreshed once per run' test_the_apt_index_is_refreshed_once_per_run
 expect_success 'TUI runs shared update directly without a submenu' test_tui_runs_shared_update_without_submenu
 expect_success 'TUI propagates the changed-repository exit from the update child' test_tui_propagates_changed_repository_from_update_child
