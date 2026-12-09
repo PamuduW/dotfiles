@@ -753,6 +753,19 @@ _comp_probe_yt_dlp() { _comp_probe_release_cli yt_dlp; }
 _comp_probe_trivy() { _comp_probe_release_cli trivy; }
 _comp_probe_infracost() { _comp_probe_release_cli infracost; }
 
+# Its --version banner puts the version on the second line, so the release
+# probe's first-line read does not fit.
+_comp_probe_terraform_mcp() {
+	local command_path='' ver='' rc=0 found=0 owned=0
+	if command_path="$(terraform_mcp_command 2>/dev/null)"; then
+		found=1
+		ver="$(terraform_mcp_version_of "$command_path")" || rc=$?
+		terraform_mcp_is_dotfiles_owned && owned=1
+	fi
+	comp_classify owned_cli terraform-mcp-server terraform-mcp-server ' (Dotfiles managed)' ' (external)' \
+		"$found" "$rc" "$ver" "$command_path" "$owned"
+}
+
 # Every npm CLI tool: the same shape, from their table.
 _comp_probe_npm_cli() {
 	local key="$1" command_path='' ver='' rc=0 found=0 owned=0 binary

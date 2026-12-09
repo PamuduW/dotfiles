@@ -184,7 +184,7 @@ The registry contains 34 components:
 | Containers | Docker Engine, Portainer CE LTS, lazydocker |
 | Developer tools | Graphify CLI, Boost CLI, lazygit, Kubeconform, TFLint, zizmor, Trivy, Infracost, Chrome headless shell, Ubuntu Sans Mono fonts |
 | Writing and documents | Vale, CSpell, markdownlint-cli2, Mermaid CLI, yt-dlp |
-| Agent CLIs | Cursor, standalone Codex, Claude, Antigravity, Playwright CLI (off by default) |
+| Agent CLIs | Cursor, standalone Codex, Claude, Antigravity, Playwright CLI and Terraform MCP server (both off by default) |
 | Desktop apps (WSLg) | Obsidian |
 | Shell and Git | Stow packages, Git identity, Git credentials/submodule defaults |
 

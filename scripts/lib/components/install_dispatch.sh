@@ -58,6 +58,10 @@ _comp_install_infracost() {
 	install_release_cli infracost
 }
 
+_comp_install_terraform_mcp() {
+	install_terraform_mcp
+}
+
 _comp_install_markdownlint_cli2() {
 	install_npm_cli markdownlint_cli2
 }

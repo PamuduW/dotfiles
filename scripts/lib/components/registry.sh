@@ -237,6 +237,13 @@ comp_define infracost \
 	--order 6 \
 	--desc $'Installs the latest Infracost release to ~/.local/bin after verifying the\nSHA-256 digest GitHub publishes. Log in once per machine with\n`infracost auth login`; plugin auto-update is off and `infracost setup` is\nnever run.'
 
+comp_define terraform_mcp \
+	--label 'Terraform MCP server (registry docs for agents)' \
+	--plan 'Terraform MCP server' \
+	--detail 'signed HashiCorp release; off by default' \
+	--order 6 \
+	--desc $'Installs HashiCorp\'s terraform-mcp-server to ~/.local/bin after verifying\nits SHA256SUMS signature against HashiCorp\'s release key, by fingerprint. Agentbot\nregisters it with only the public registry toolset; no Terraform Cloud token.'
+
 comp_define markdownlint_cli2 \
 	--label 'markdownlint-cli2 (Markdown linter)' \
 	--plan 'markdownlint-cli2' \
@@ -454,10 +461,12 @@ comp_registry_init() {
 		COMP_ON["$_key"]=1
 	done
 
-	# Identity remains an explicit user decision, and Playwright CLI is an
-	# optional agent capability. All other setup components start selected.
+	# Identity remains an explicit user decision, and Playwright CLI and the
+	# Terraform MCP server are optional agent capabilities. All other setup
+	# components start selected.
 	COMP_ON[git_identity]=0
 	COMP_ON[playwright_cli]=0
+	COMP_ON[terraform_mcp]=0
 }
 
 # Non-interactive: honor DOTFILES_COMPONENTS (comma-separated COMP_KEYS);
