@@ -152,7 +152,22 @@ update-all() {
 # ------------------------------------
 # Utilities
 # ------------------------------------
-alias alert='notify-send --urgency=low -i "$([ $? = 0 ] && echo terminal || echo error)" "$(history|tail -n1|sed -e '\''s/^\s*[0-9]\+\s*//;s/[;&|]\s*alert$//'\'')"'     # desktop notification
+# Drop the old history-based alias when reloading an existing shell.
+unalias alert 2>/dev/null || true
+alert() {
+	local status=$? icon=terminal label="${1:-Command finished}"
+	if (($# > 1)); then
+		printf 'Usage: alert ["label"]\n' >&2
+		return 2
+	fi
+	((status == 0)) || icon=error
+	local message="${label//[[:cntrl:]]/ } (exit $status)"
+	if ! command -v notify-send >/dev/null || ! notify-send --urgency=low -i "$icon" -- "$message" 2>/dev/null; then
+		printf '%s\n' "$message" >&2
+	fi
+	return "$status"
+}
+
 alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete' # remove Windows metadata stream sidecar files
 
 # ------------------------------------

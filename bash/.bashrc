@@ -82,30 +82,41 @@ c_git="\[\e[33m\]"  # yellow
 c_err="\[\e[31m\]"  # red
 
 __dotfiles_git() {
-	git rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
-
-	local branch staged dirty untracked symbols
-	branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)"
-
-	# ✚ = staged, ✱ = modified, ? = untracked
-	git diff --cached --quiet >/dev/null 2>&1 || staged="✚"
-	git diff --quiet >/dev/null 2>&1 || dirty="✱"
-	[ -n "$(git ls-files --others --exclude-standard 2>/dev/null)" ] && untracked="?"
-
-	symbols="${staged}${dirty}${untracked}"
-
-	if [ -n "$symbols" ]; then
-		printf ' %s(%s %s)%s' "$c_git" "$branch" "$symbols" "$c_reset"
-	else
-		printf ' %s(%s)%s' "$c_git" "$branch" "$c_reset"
-	fi
+	# Porcelain quotes newlines in paths. Only read the headers and XY fields.
+	GIT_OPTIONAL_LOCKS=0 git status --porcelain=v2 --branch --no-ahead-behind --untracked-files=normal 2>/dev/null |
+		LC_ALL=C awk '
+			/^# branch[.]oid / { oid = substr($3, 1, 7) }
+			/^# branch[.]head / { branch = $3 }
+			/^[12u] / {
+				if (substr($2, 1, 1) != ".") staged = "✚"
+				if (substr($2, 2, 1) != ".") dirty = "✱"
+			}
+			/^[?] / { untracked = "?" }
+			END {
+				if (branch == "") exit
+				if (branch == "(detached)") branch = oid
+				symbols = staged dirty untracked
+				printf "(%s%s%s)", branch, (symbols ? " " : ""), symbols
+			}'
 }
 
 __dotfiles_prompt() {
 	local exit_code=$? # MUST be first line
-	local git_part err_part
+	local git_part="" err_part
 
-	git_part="$(__dotfiles_git)"
+	# Expand branch text as data after Bash has parsed PS1 substitutions.
+	__dotfiles_git_text="$(
+		set -o pipefail
+		__dotfiles_git
+	)" || __dotfiles_git_text=""
+	if [[ -n "$__dotfiles_git_text" ]]; then
+		if shopt -q promptvars; then
+			git_part=" \${__dotfiles_git_text}"
+		else
+			git_part=" $__dotfiles_git_text"
+		fi
+		git_part="${c_git}${git_part}${c_reset}"
+	fi
 
 	if [ "$exit_code" -ne 0 ]; then
 		err_part=" ${c_err}✗${exit_code}${c_reset}"

@@ -119,6 +119,97 @@ test_action_log_retains_only_the_newest_logs() (
 	[[ ! -e "$probe_dir/log/2026-01-01_00-00-01.log" ]]
 )
 
+test_prompt_git_states() (
+	local repo="$TEST_HARNESS_ROOT/prompt" script="$TEST_HARNESS_ROOT/render.sh"
+	mkdir -p "$repo"
+	cat >"$script" <<'BASH'
+source "$TEST_BASHRC"
+set -e
+HISTFILE="$HOME/.bash_history"
+: >"$HISTFILE"
+git() {
+	printf '%s:%s\n' "${GIT_OPTIONAL_LOCKS-unset}" "$1" >>"$TEST_COMMAND_LOG"
+	/usr/bin/git "$@"
+}
+render() {
+	local expected="$1" actual
+	: >"$TEST_COMMAND_LOG"
+	__dotfiles_prompt
+	actual=${PS1@P}
+	[[ "$actual" == *"$expected"* ]] || exit 1
+	[[ "$(<"$TEST_COMMAND_LOG")" == 0:status ]] || exit 1
+}
+cd "$HOME"
+__dotfiles_prompt
+[[ "${PS1@P}" != *'('* ]] || exit 1
+cd "$TEST_REPO"
+/usr/bin/git init -qb main
+render '(main)'
+printf x >tracked
+render '(main ?)'
+/usr/bin/git add tracked
+render '(main ✚)'
+/usr/bin/git -c user.name=Fixture -c user.email=test@example.invalid commit -qm seed
+render '(main)'
+/usr/bin/git mv tracked 'moved file'
+render '(main ✚)'
+/usr/bin/git mv 'moved file' tracked
+printf y >>tracked
+render '(main ✱)'
+/usr/bin/git add tracked
+printf z >>tracked
+touch $'odd\n# branch.head wrong\tname'
+render '(main ✚✱?)'
+/usr/bin/git checkout -q --detach
+oid=$(/usr/bin/git rev-parse HEAD)
+render "(${oid:0:7} ✚✱?)"
+/usr/bin/git checkout -qb 'demo$(>executed)'
+render '(demo$(>executed) ✚✱?)'
+shopt -u promptvars
+render '(demo$(>executed) ✚✱?)'
+shopt -s promptvars
+[[ ! -e executed ]] || exit 1
+(exit 42) || __dotfiles_prompt_command
+[[ "${PS1@P}" == *'✗42'* ]] || exit 1
+git() {
+	printf '0:status\n' >>"$TEST_COMMAND_LOG"
+	printf '# branch.head main\nu UU N... conflict\n'
+}
+render '(main ✚✱)'
+git() { printf '# branch.head incomplete\n'; return 1; }
+__dotfiles_prompt
+[[ "${PS1@P}" != *incomplete* ]] || exit 1
+BASH
+	TEST_BASHRC="$REPO_DIR/bash/.bashrc" TEST_REPO="$repo" HISTFILE=/dev/null \
+		PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 timeout 10 bash --noprofile --norc -i "$script" </dev/null 2>/dev/null
+)
+
+test_alert_uses_only_status_and_label() (
+	DOTFILES_DIR="$REPO_DIR"
+	# shellcheck disable=SC2262  # Simulate reloading over the previous alias.
+	alias alert='echo obsolete'
+	source "$REPO_DIR/bash/.bash_aliases"
+	! alias alert >/dev/null 2>&1 || return 1
+	local calls="$TEST_HARNESS_ROOT/notifications" status
+	history() { printf 'unrelated private command\n'; }
+	notify-send() { printf '%s\n' "$@" >"$calls"; }
+	true
+	alert || return 1
+	[[ "$(<"$calls")" == $'--urgency=low\n-i\nterminal\n--\nCommand finished (exit 0)' ]] || return 1
+	(exit 23) || alert 'Build check' || status=$?
+	[[ "${status:-}" == 23 ]] || return 1
+	[[ "$(<"$calls")" == $'--urgency=low\n-i\nerror\n--\nBuild check (exit 23)' ]] || return 1
+	true
+	alert $'--test\nlabel' || return 1
+	[[ "$(<"$calls")" == $'--urgency=low\n-i\nterminal\n--\n--test label (exit 0)' ]] || return 1
+	notify-send() { return 1; }
+	true
+	alert 'Offline' 2>"$calls" || return 1
+	[[ "$(<"$calls")" == 'Offline (exit 0)' ]]
+)
+
+check 'one read-only Git status preserves prompt states and treats names literally' test_prompt_git_states
+check 'alert preserves status and sends only an explicit label and exit code' test_alert_uses_only_status_and_label
 check 'update-all calls dotfiles update' test_update_all_calls_supported_command
 check 'update-codex routes through the guarded Dotfiles update workflow' test_update_codex_routes_through_dotfiles_update
 check 'update-copilot alias is absent' test_update_copilot_alias_is_absent
