@@ -213,6 +213,30 @@ The notification contains the label and exit code. The default label is
 function never reads shell history and returns the original command's status.
 If `notify-send` is missing or fails, the message appears in the terminal.
 
+### Task workspaces
+
+From a project directory, run `task-shell ABC-123`. Use a short task name
+starting with a letter or digit and containing only ASCII letters, digits,
+hyphens or underscores (64 characters maximum). The first run opens a tmux
+session named `task-ABC-123` with four plain shells in that directory.
+
+| Window | Left pane | Right pane |
+| --- | --- | --- |
+| `ai-diff` | Start your preferred AI client | Review changes with `git diff` or `lazygit` |
+| `checks-logs` | Run tests or builds | Follow logs or consult docs |
+
+With default tmux keys, press **Ctrl+b**, release, then press **o** to
+change panes, **n** to change windows, **z** to zoom or unzoom, or **d**
+to detach. Use `tmux ls` to list sessions. Run the same command from the
+original directory to resume, including from another tmux session. The
+launcher preserves renamed windows, closed panes and running commands.
+Use another task name for a different directory.
+
+Sessions last while the tmux server runs. Closing all panes or shutting
+down WSL ends them. A session shares the working tree and can retain
+earlier environment variables. Verify the target before cloud operations.
+Without tmux, the command leaves you in your current shell.
+
 ## Component summary
 
 The registry contains 34 components:
