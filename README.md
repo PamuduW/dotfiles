@@ -180,6 +180,27 @@ disabled. It shows the branch or the first seven characters of a detached
 commit, followed by `✚` for staged changes, `✱` for unstaged changes and
 `?` for untracked files. A failed command adds `✗` and its exit code.
 
+Cloud hints are off in each new shell. To try them in one terminal, run
+
+```bash
+DOTFILES_AZURE_LABEL=lab   # optional manual label
+cloud-prompt on
+cloud-prompt refresh       # after changing kubeconfig, context or namespace
+cloud-prompt off
+```
+
+The prompt reads `AWS_PROFILE` (falling back to `AWS_DEFAULT_PROFILE`) and
+the manual Azure label on each redraw. Only `on` and `refresh` run
+`kubectl config view --minify` with a two-second timeout to capture the
+local context and namespace. An unset namespace displays as `default`.
+A failed read clears the old snapshot. Missing Kubernetes data and labels
+outside the allowed set (1–96 ASCII letters, digits or `@._:/+-`) show as `?`.
+
+All hints are unverified. A red `!PROD` highlights a separate `prod`,
+`production` or `prd` token, ignoring case. Other names may also point to
+production. Flags, credentials and changes in other terminals can make
+the hints inaccurate. Verify the target before making changes.
+
 Append `alert` to a long command in an interactive shell. A quoted label
 is optional.
 

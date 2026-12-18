@@ -100,9 +100,52 @@ __dotfiles_git() {
 			}'
 }
 
+cloud-prompt() {
+	local snapshot context namespace
+	case ${1:-on} in
+	off)
+		unset __dotfiles_kube_snapshot
+		return 0
+		;;
+	on | refresh) ;;
+	*)
+		printf 'Usage: cloud-prompt [on|refresh|off]\n' >&2
+		return 2
+		;;
+	esac
+
+	__dotfiles_kube_snapshot='?'
+	if snapshot=$(timeout 2 kubectl config view --minify -o 'jsonpath={.current-context}{"\t"}{.contexts[0].context.namespace}' 2>/dev/null) &&
+		[[ "$snapshot" == ?*$'\t'* ]]; then
+		context=${snapshot%%$'\t'*}
+		namespace=${snapshot#*$'\t'}
+		__dotfiles_kube_snapshot="$context/${namespace:-default}"
+	fi
+}
+
+__dotfiles_cloud() {
+	local LC_ALL=C key value hints="" warning="" color=$c_git
+	local prod='(^|[^a-z0-9])(prod|production|prd)([^a-z0-9]|$)'
+	for key in aws-profile az-label k8s-snapshot; do
+		case $key in
+		aws-profile) value=${AWS_PROFILE:-${AWS_DEFAULT_PROFILE:-}} ;;
+		az-label) value=${DOTFILES_AZURE_LABEL:-} ;;
+		k8s-snapshot) value=$__dotfiles_kube_snapshot ;;
+		esac
+		[[ -n "$value" ]] || continue
+		if [[ ${value,,} =~ $prod ]]; then
+			warning=" !PROD"
+			color=$c_err
+		fi
+		[[ $value =~ ^[a-zA-Z0-9@._:/+-]{1,96}$ ]] || value='?'
+		hints+=" $key=$value"
+	done
+	cloud_part=" ${color}[unverified${warning}${hints}]${c_reset}"
+}
+
 __dotfiles_prompt() {
 	local exit_code=$? # MUST be first line
-	local git_part="" err_part
+	local git_part="" cloud_part="" err_part
 
 	# Expand branch text as data after Bash has parsed PS1 substitutions.
 	__dotfiles_git_text="$(
@@ -124,7 +167,10 @@ __dotfiles_prompt() {
 		err_part=""
 	fi
 
-	PS1="\n${c_time}\t ${c_user}\u@\h${c_reset} ${c_path}\w${c_reset}${git_part}${err_part}\n\$ "
+	if [[ -n ${__dotfiles_kube_snapshot:-} ]]; then
+		__dotfiles_cloud
+	fi
+	PS1="\n${c_time}\t ${c_user}\u@\h${c_reset} ${c_path}\w${c_reset}${git_part}${cloud_part}${err_part}\n\$ "
 }
 
 __dotfiles_prompt_command() {
