@@ -237,6 +237,38 @@ down WSL ends them. A session shares the working tree and can retain
 earlier environment variables. Verify the target before cloud operations.
 Without tmux, the command leaves you in your current shell.
 
+### Offline practice
+
+Use `lab-shell` in a terminal for a disposable Bash session. The prompt
+shows `[offline lab]`. Type `exit` to discard the session. For a single
+command, pass the program and arguments explicitly.
+
+```bash
+lab-shell bash -n < script.sh
+lab-shell shellcheck - < script.sh
+printf '{"replicas":2}\n' | lab-shell jq .replicas
+lab-shell kubectl version --client
+```
+
+Each invocation starts in a fresh `/lab` home with a separate network
+namespace and read-only system tools from `/usr/bin`, `/usr/lib`,
+`/usr/lib64` and `/usr/share`. It has a private temporary directory and
+process namespace. It does not mount your checkout, home, Windows drives
+or Docker socket. Host profiles, MCP registrations and service credentials
+are unavailable through their usual files and environment variables.
+Only the terminal type is copied from the caller's environment.
+
+Use synthetic data for offline exercises. The calling shell still handles
+expansions, arguments and redirections. Keep secrets out of them. This
+shares the host kernel, terminal streams and machine resources. Avoid
+untrusted code. Live cloud, cluster and AI sessions belong outside this
+lab. Existing shells and clients keep their current access.
+
+Requires a merged-/usr Linux layout with `/usr/lib64`, Bubblewrap at
+`/usr/bin/bwrap`, Python 3 and working namespaces. Interactive use also
+needs `script` from util-linux. Setup errors stop the command. There is
+no fallback to running it on the host.
+
 ## Component summary
 
 The registry contains 34 components:

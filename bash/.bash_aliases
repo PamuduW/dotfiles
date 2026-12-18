@@ -168,6 +168,33 @@ alert() {
 	return "$status"
 }
 
+lab-shell() {
+	if [[ ! -x /usr/bin/bwrap ]]; then
+		printf 'lab-shell requires /usr/bin/bwrap. No command ran.\n' >&2
+		return 127
+	fi
+	if (($# == 0)); then
+		if [[ ! -t 0 || ! -t 1 ]]; then
+			printf 'Pass a command for redirected input or output, e.g. lab-shell bash -n.\n' >&2
+			return 2
+		fi
+		# Give interactive Bash job control in its own terminal session.
+		set -- /usr/bin/script -qec 'PS1="[offline lab] \w > " exec /bin/bash --noprofile --norc -i' /dev/null
+	fi
+	# Close host files and sockets before entering the new namespaces.
+	/usr/bin/env -i PATH=/usr/bin:/bin HOME=/lab SHELL=/bin/bash LANG=C.UTF-8 \
+		TERM="${TERM:-dumb}" HISTFILE=/dev/null \
+		/usr/bin/python3 -IS -c '
+import os, sys
+os.closerange(3, max(map(int, os.listdir("/proc/self/fd"))) + 1)
+os.execv(sys.argv[1], sys.argv[1:])
+' /usr/bin/bwrap --unshare-all --die-with-parent --new-session --cap-drop ALL \
+		--ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib \
+		--ro-bind /usr/lib64 /usr/lib64 --ro-bind /usr/share /usr/share \
+		--symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
+		--dev /dev --proc /proc --tmpfs /tmp --tmpfs /lab --chdir /lab -- "$@"
+}
+
 task-shell() {
 	local alnum=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
 	local pattern="^[$alnum][${alnum}_-]{0,63}$"
