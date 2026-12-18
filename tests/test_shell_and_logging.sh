@@ -218,5 +218,55 @@ check '.bashrc turns off Boost flag fetching for every shell' test_bashrc_turns_
 check 'Codex shortcuts use exact safe and automatic-approval argv contracts' test_codex_shortcuts_use_exact_approval_contracts
 check 'action log retains only the newest logs and clears orphaned captures' test_action_log_retains_only_the_newest_logs
 
+test_cloud_prompt() (
+	local script="$TEST_HARNESS_ROOT/cloud.sh"
+	cat >"$HOME/kubectl" <<'BASH'
+#!/bin/bash
+echo call >>"$HOME/calls"
+[[ "$1 $2 $3 $4" == 'config view --minify -o' && "$5" == 'jsonpath={.current-context}{"\t"}{.contexts[0].context.namespace}' ]] || exit 2
+cat "$HOME/result"
+BASH
+	chmod +x "$HOME/kubectl"
+	cat >"$script" <<'BASH'
+source "$TEST_BASHRC"
+cd "$HOME" || exit 1
+export PATH="$HOME:/usr/bin:/bin"
+AWS_PROFILE=product
+DOTFILES_AZURE_LABEL=lab
+__dotfiles_prompt
+[[ "${PS1@P}" != *product* && ! -e calls ]] || exit 1
+printf 'demo\tteam-PROD' >result
+cloud-prompt on || exit 1
+(exit 23) || __dotfiles_prompt
+[[ "${PS1@P}" == *'!PROD'*'aws-profile=product az-label=lab k8s-snapshot=demo/team-PROD'*'✗23'* ]] || exit 1
+printf 'dev\t' >result
+cloud-prompt refresh || exit 1
+__dotfiles_prompt
+[[ "${PS1@P}" != *'demo/'* ]] || exit 1
+[[ "${PS1@P}" == *'k8s-snapshot=dev/default'* && "${PS1@P}" != *'!PROD'* ]] || exit 1
+AWS_PROFILE=prd-team
+__dotfiles_prompt
+[[ "${PS1@P}" == *'!PROD'*'aws-profile=prd-team'* && "$(<calls)" == $'call\ncall' ]] || exit 1
+AWS_PROFILE='$(>executed)'
+DOTFILES_AZURE_LABEL=$'bad\e[2J'
+printf "partial" >result
+cloud-prompt refresh || exit 1
+__dotfiles_prompt
+[[ "${PS1@P}" == *'aws-profile=? az-label=? k8s-snapshot=?'* && ! -e executed ]] || exit 1
+unset AWS_PROFILE
+AWS_DEFAULT_PROFILE=staging
+DOTFILES_AZURE_LABEL=Production-east
+__dotfiles_prompt
+[[ "${PS1@P}" == *"!PROD"*"aws-profile=staging az-label=Production-east"* ]] || exit 1
+cloud-prompt off || exit 1
+__dotfiles_prompt
+[[ "${PS1@P}" != *'k8s-snapshot'* ]] || exit 1
+BASH
+	env -i HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" TEST_BASHRC="$REPO_DIR/bash/.bashrc" HISTFILE=/dev/null \
+		PATH=/usr/bin:/bin timeout 10 bash --noprofile --norc -i "$script" </dev/null 2>/dev/null
+)
+
+check 'cloud hints are opt-in, literal and refreshed without per-prompt kubectl calls' test_cloud_prompt
+
 test_harness_cleanup
 finish_tests
