@@ -168,6 +168,39 @@ alert() {
 	return "$status"
 }
 
+task-shell() {
+	local alnum=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+	local pattern="^[$alnum][${alnum}_-]{0,63}$"
+	if (($# != 1)) || [[ ! $1 =~ $pattern ]]; then
+		printf 'Usage: task-shell NAME (1-64 letters, digits, underscores or hyphens, starting with a letter or digit)\n' >&2
+		return 2
+	fi
+	if ! command -v tmux >/dev/null; then
+		printf 'tmux is unavailable. Continuing in the plain shell.\n' >&2
+		return 0
+	fi
+
+	local session="task-$1" target="=task-$1" directory
+	if tmux has-session -t "$target" 2>/dev/null; then
+		directory=$(tmux display-message -p -t "$target:" '#{session_path}') || return 1
+		if [[ ! "$directory" -ef . ]]; then
+			printf 'Task %s belongs to another directory. Return there or choose another name.\n' "$1" >&2
+			return 1
+		fi
+	else
+		tmux new-session -d -s "$session" -n ai-diff \; \
+			split-window -dh -l 40% -t "$target:" \; \
+			new-window -d -t "$target:" -n checks-logs \; \
+			split-window -dh -t "$target:=checks-logs" || return 1
+	fi
+
+	if [[ -n ${TMUX:-} ]]; then
+		tmux switch-client -t "$target"
+	else
+		tmux attach-session -t "$target"
+	fi
+}
+
 alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete' # remove Windows metadata stream sidecar files
 
 # ------------------------------------
