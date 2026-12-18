@@ -173,6 +173,25 @@ DOTFILES_COMPONENTS=system_packages,docker,portainer,dotfiles \
   ./install.sh --install
 ```
 
+## Interactive Bash
+
+The prompt runs one Git status check per refresh with optional index locks
+disabled. It shows the branch or the first seven characters of a detached
+commit, followed by `✚` for staged changes, `✱` for unstaged changes and
+`?` for untracked files. A failed command adds `✗` and its exit code.
+
+Append `alert` to a long command in an interactive shell. A quoted label
+is optional.
+
+```bash
+scripts/validate.sh; alert "Dotfiles checks"
+```
+
+The notification contains the label and exit code. The default label is
+`Command finished`. Choose a label safe to display on the desktop. The
+function never reads shell history and returns the original command's status.
+If `notify-send` is missing or fails, the message appears in the terminal.
+
 ## Component summary
 
 The registry contains 34 components:
