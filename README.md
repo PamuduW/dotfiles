@@ -283,6 +283,57 @@ Requires a merged-/usr Linux layout with `/usr/lib64`, Bubblewrap at
 needs `script` from util-linux. Setup errors stop the command. There is
 no fallback to running it on the host.
 
+### Practice Kubernetes and cloud troubleshooting
+
+The Stow `bin` package includes `cloud-lab`. It uses the same Linux and
+isolation prerequisites as `lab-shell` above. It starts a fresh offline
+terminal with a fictional Orders incident. No cluster or account is needed.
+After updating, run `dotfiles restow`. If you already have a separate
+`~/bin/cloud-lab` link, inspect it and move it aside first.
+
+```bash
+cloud-lab --list
+cloud-lab ports --preview
+cloud-lab ports
+```
+
+Inside the lab, compare `pod.yaml` and `service.yaml`. Change one value
+with `nano service.yaml` and run `check`. Type `coach` to print the original
+case and a tutoring prompt for you to paste into chat. Your edits stay
+out of the prompt. Type `exit` to discard the session.
+
+| Try | Practice |
+|---|---|
+| `ports`, `selectors`, `readiness` | Service routing and rollout failures |
+| `helm` | Compare defaults and a values override |
+| `eks`, `eks-pull` | Separate S3 workload access from ECR image pulls |
+| `gke`, `gke-pull` | Separate Cloud Storage access from Artifact Registry pulls |
+
+Use `cloud-lab random --level 3` for a challenge. Level 1 gives hints,
+level 2 leaves you to find the fault, and level 3 asks you to choose a
+recovery test with `check 1` or `check 2`. Add `--include-gke` to opt into
+GKE for random or daily practice. Use the named command from a preview
+to repeat the same exercise.
+
+`cloud-lab daily --preview` asks the installed Cloud Coach skill at
+`~/.codex/skills/cloud-coach/scripts/review.py` for the next topic and
+level. Only daily mode reads the schedule. Run `cloud-lab daily` to
+practice or `cloud-lab daily --coach` for a prompt. Labs never record
+scores. Complete a separate Cloud Coach review to advance. Named cases
+and random practice work without the skill.
+
+The checker accepts a specific repair to the supplied text. It cannot
+validate arbitrary YAML or live permissions. `cloud-lab helm --preview`
+reports whether rendering is available. The lab mounts the Linux amd64
+Helm v4.1.3 binary read-only from
+`~/.cache/dotfiles/cloud-lab/helm` only when its digest matches the pin
+in `scripts/cloud_lab.py`. Otherwise it checks the edit statically.
+The launcher downloads nothing.
+
+Optional `cloud-lab --verify` requires standalone Codex at
+`~/.local/bin/codex`. It checks the offline prompt, MCP list and
+isolation. Normal practice does not mount this binary or sign in.
+
 ## Component summary
 
 The registry contains 34 components:
