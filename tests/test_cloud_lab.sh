@@ -84,13 +84,22 @@ exercise() {
 }
 exercise selectors service.yaml 'track: stable' 'track: green'
 exercise readiness pod.yaml /missing /ready
+exercise kube-pull deployment.yaml 'name: blue-pull' 'name: green-pull' 'name: green-reports'
 exercise helm override.yaml 'targetPort: 9000' 'targetPort: 8080'
 exercise eks deployment.yaml 'serviceAccountName: default' 'serviceAccountName: report-reader' 'serviceAccountName: node-role'
 exercise eks-pull node-policy.yaml 'Action: ecr:DescribeImages' 'Action: ecr:GetDownloadUrlForLayer' 'Action: ecr:*'
 exercise gke binding.yaml 'ns/blue/sa/reporter' 'ns/green/sa/reporter' 'ns/green/sa/default'
 exercise gke-pull repository.yaml 'old-nodes@' 'orders-nodes@' 'reporter@'
-advanced=$(printf '%s\n' \
-	'sed -i "s/9000/8080/" service.yaml' \
-	'if check; then exit 1; fi' 'if check 1; then exit 1; fi' \
-	'check 2 || exit 1' 'exit 0' | session 'ports --level 3')
-[[ $advanced == *'Level 3'* && $advanced == *'Solved'* && $advanced == *'check 2'* ]]
+verify_recovery() {
+	local topic=$1 repair=$2 correct=$3 output
+	output=$(printf '%s\n' \
+		"$repair" \
+		'if check; then exit 1; fi' "if check $((3 - correct)); then exit 1; fi" \
+		"check $correct || exit 1" 'exit 0' | session "$topic --level 3")
+	[[ $output == *'Level 3'* && $output == *'Solved'* && $output == *'check 2'* ]]
+	echo "Passed $topic recovery choice."
+}
+verify_recovery ports 'sed -i "s/9000/8080/" service.yaml' 2
+verify_recovery kube-pull 'sed -i "s/blue-pull/green-pull/" deployment.yaml' 2
+verify_recovery eks-pull 'sed -i "s/DescribeImages/GetDownloadUrlForLayer/" node-policy.yaml' 1
+verify_recovery gke-pull 'sed -i "s/old-nodes@/orders-nodes@/" repository.yaml' 2

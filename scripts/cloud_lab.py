@@ -126,6 +126,42 @@ EXERCISES = {
         "Which handler checks that the Pod can serve requests?",
         "Readiness now checks dependencies. Verify the new Pod becomes Ready and rollout completes.",
     ),
+    "kube-pull": Exercise(
+        "Kubernetes private registry after a namespace move",
+        "Orders moved from blue to green. New Pods show ImagePullBackOff. "
+        "Use an existing pull Secret without changing the image or namespace.",
+        {
+            "events.txt": """Pod green/orders-1. Container waiting, no application logs.
+FailedToRetrieveImagePullSecret: unable to retrieve blue-pull.
+Pull from registry.example.invalid/orders:1 failed: unauthorized.
+Image exists. No node credentials or other pull credentials are available.
+""",
+            "inventory.txt": """Synthetic Secret metadata. Registry entries are valid for the listed host.
+NAMESPACE  NAME           TYPE                          REGISTRY
+blue       blue-pull      kubernetes.io/dockerconfigjson registry.example.invalid
+green      green-pull     kubernetes.io/dockerconfigjson registry.example.invalid
+green      green-reports  kubernetes.io/dockerconfigjson reports.example.invalid
+""",
+            "deployment.yaml": """# Deployment excerpt
+metadata:
+  name: orders
+  namespace: green
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: blue-pull
+      containers:
+        - name: orders
+          image: registry.example.invalid/orders:1
+""",
+        },
+        "deployment.yaml",
+        "name: blue-pull",
+        ("green-pull",),
+        "Which entry matches both the Pod namespace and the image registry?",
+        "The Pod template references the matching pull Secret. Verify a fresh pull and readiness in green.",
+    ),
     "helm": Exercise(
         "Helm values override",
         "The app listens on 8080. Default installs work. Applying override.yaml breaks traffic. Preserve client port 80 and the chart defaults.",
@@ -257,6 +293,11 @@ VERIFICATION = {
         2,
         "Confirm the old replica can still answer.",
         "Check the new replica becomes Ready and the rollout completes.",
+    ),
+    "kube-pull": (
+        2,
+        "Confirm an existing replica in blue can serve traffic.",
+        "Verify a new Pod in green pulls the uncached image and becomes Ready.",
     ),
     "helm": (
         1,
