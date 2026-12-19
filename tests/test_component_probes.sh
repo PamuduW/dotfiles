@@ -45,7 +45,7 @@ test_dotfiles_probe_requires_remote_control_helper_links() (
 	ln -s "$REPO_DIR/bash/.bashrc" "$fake_home/.bashrc"
 	ln -s "$REPO_DIR/bash/.bash_aliases" "$fake_home/.bash_aliases"
 	ln -s "$REPO_DIR/readline/.inputrc" "$fake_home/.inputrc"
-	for target in ex clip dotfiles; do
+	for target in ex clip ai-brief dotfiles; do
 		ln -s "$REPO_DIR/bin/bin/$target" "$fake_home/bin/$target"
 	done
 	local output
