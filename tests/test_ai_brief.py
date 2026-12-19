@@ -76,6 +76,38 @@ class Brief(unittest.TestCase):
         self.run_cli("research", "  ", code=2)
         self.run_cli("compare", "bad\x1b[0m", code=2)
 
+    def test_note_uses_chat_only(self):
+        text = self.run_cli("note")
+        for phrase in (
+            "Obsidian", "in chat", "Do not save", "primary source",
+            "version", "verified_on", "open questions", "review trigger",
+            "aliases", "tags", "unverified", "private",
+        ):
+            self.assertIn(phrase, text)
+        self.assertNotIn("ai-brief resume", text)
+        self.run_cli("note", "--repo", code=2)
+        self.run_cli("note", "chat transcript", code=2)
+        self.assertEqual([], list(self.cwd.iterdir()))
+
+    def test_incident_is_a_chat_only_draft(self):
+        text = self.run_cli("incident")
+        for phrase in (
+            "in chat",
+            "confirmed impact",
+            "hypotheses",
+            "time zone",
+            "recovery",
+            "unknown",
+            "Do not post",
+            "secrets",
+            "next check",
+        ):
+            self.assertIn(phrase, text)
+        self.assertNotIn("ai-brief resume", text)
+        for arg in ("--repo", "--task", "log excerpt"):
+            self.run_cli("incident", arg, code=2)
+        self.assertEqual([], list(self.cwd.iterdir()))
+
     def test_research_snapshot_and_two_handoffs(self):
         self.checkout()
         first = self.stamp()
@@ -90,6 +122,38 @@ class Brief(unittest.TestCase):
         self.git("switch", "hidden-name")
         self.assertIn("match", self.run_cli("resume", first))
         self.assertFalse((self.cwd / "docs/handoffs/CURRENT.md").exists())
+
+    def test_task_without_git(self):
+        text = self.run_cli("handoff", "--task", "Demo_1-A")
+        self.assertIn("Demo_1-A", text)
+        self.assertNotIn("ai-brief resume", text)
+        self.assertEqual([], list(self.cwd.iterdir()))
+        self.run_cli("handoff", "--task", "a" * 64)
+        for bad in ("", "_task", "a.b", "a b", "a\nb", "a" * 65, "a;id"):
+            self.run_cli("handoff", "--task", bad, code=2)
+
+    def test_two_tasks_one_checkout(self):
+        self.checkout()
+
+        def task_stamp(name):
+            prompt = self.run_cli("handoff", "--repo", "--task", name)
+            return prompt.split("ai-brief resume ")[1].split()[0]
+
+        first = task_stamp("DEMO-1")
+        second = task_stamp("DEMO-2")
+        self.assertNotEqual(first, second)
+        self.assertIn("match", self.run_cli("resume", first, "--task", "DEMO-1"))
+        for other in ("DEMO-2", "demo-1"):
+            self.assertIn(
+                "mismatch", self.run_cli("resume", first, "--task", other, code=1)
+            )
+        self.assertIn("--task", self.run_cli("resume", first, code=2))
+        self.run_cli("resume", self.stamp(), "--task", "DEMO-1", code=2)
+        self.run_cli("resume", first.replace("DEMO-1", "bad!"), code=2)
+        (self.cwd / "example").write_text("change")
+        self.assertIn(
+            "dirty", self.run_cli("resume", second, "--task", "DEMO-2", code=1)
+        )
 
     def test_git_transitions(self):
         self.checkout()
@@ -129,7 +193,7 @@ class Brief(unittest.TestCase):
 
     def test_help_lists_prompt_modes(self):
         text = self.run_cli("--help")
-        for phrase in ("research", "compare", "handoff", "resume", "--repo"):
+        for phrase in ("research", "compare", "note", "incident", "handoff", "resume", "--repo"):
             self.assertIn(phrase, text)
 
     def test_unborn_branch_fails_without_a_partial_prompt(self):

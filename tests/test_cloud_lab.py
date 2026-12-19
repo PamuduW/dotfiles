@@ -53,6 +53,7 @@ class CloudLab(unittest.TestCase):
                 "ports",
                 "selectors",
                 "readiness",
+                "kube-pull",
                 "helm",
                 "eks",
                 "eks-pull",
@@ -67,6 +68,21 @@ class CloudLab(unittest.TestCase):
                 self.assertIn("unscored", prompt)
                 self.assertIn("Level 3", prompt)
                 self.assertNotIn(str(self.home), prompt)
+
+    def test_pull_cases_are_unscored(self):
+        self.review.parent.mkdir(parents=True)
+        self.review.write_text("raise SystemExit('unexpected schedule read')")
+        for topic, evidence in (
+            ("kube-pull", "FailedToRetrieveImagePullSecret"),
+            ("eks-pull", "ecr:GetDownloadUrlForLayer"),
+            ("gke-pull", "New pool node service account"),
+        ):
+            with self.subTest(topic=topic):
+                prompt = self.lab(topic, "--level", "3", "--coach")
+                self.assertIn("ImagePullBackOff", prompt)
+                self.assertIn(evidence, prompt)
+                self.assertIn("unscored", prompt)
+                self.assertNotIn("Solved.", prompt)
 
     def test_daily_variants(self):
         for topic, mapped in [

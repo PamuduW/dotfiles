@@ -305,6 +305,7 @@ out of the prompt. Type `exit` to discard the session.
 | Try | Practice |
 |---|---|
 | `ports`, `selectors`, `readiness` | Service routing and rollout failures |
+| `kube-pull` | Diagnose a private image pull after a namespace move using Secret metadata only |
 | `helm` | Compare defaults and a values override |
 | `eks`, `eks-pull` | Separate S3 workload access from ECR image pulls |
 | `gke`, `gke-pull` | Separate Cloud Storage access from Artifact Registry pulls |
@@ -314,6 +315,29 @@ level 2 leaves you to find the fault, and level 3 asks you to choose a
 recovery test with `check 1` or `check 2`. Add `--include-gke` to opt into
 GKE for random or daily practice. Use the named command from a preview
 to repeat the same exercise.
+
+#### Compare three image pull failures
+
+Run each exercise separately. Type `exit` before starting the next one.
+
+```bash
+cloud-lab kube-pull --level 3
+cloud-lab eks-pull --level 3
+cloud-lab gke-pull --level 3
+```
+
+All three show `ImagePullBackOff`. Before editing, identify who needs access,
+which resource they need and the evidence for the failure. After editing,
+run `check` to see the recovery choices. Explain why the other test could
+pass while the new Pod is still stuck. Drop `--level 3` for hints.
+
+For a debrief, compare the [Kubernetes namespace requirement](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/),
+[ECR permissions for EKS worker nodes](https://docs.aws.amazon.com/AmazonECR/latest/userguide/ECR_on_EKS.html)
+and [GKE node service account checks](https://docs.cloud.google.com/kubernetes-engine/docs/troubleshooting/image-pulls).
+The labs use fictional metadata and policy excerpts. No credential values
+or real registry requests are needed.
+
+#### Daily practice and isolation
 
 `cloud-lab daily --preview` asks the installed Cloud Coach skill at
 `~/.codex/skills/cloud-coach/scripts/review.py` for the next topic and
@@ -521,6 +545,57 @@ means clean Git metadata matched. Code 1 means the checkout changed or
 is dirty. Inspect relevant edits before continuing. The stamp cannot
 verify file contents, ignored files or external evidence. Code 2 means
 invalid arguments or unavailable Git context.
+
+#### Draft an incident update
+
+After triage in an approved chat, run `ai-brief incident` and paste the
+printed prompt into that conversation. Keep logs and ticket details out
+of the command line. This mode takes no arguments and reads no Git data.
+
+For practice, give the chat this synthetic example first.
+
+> At 09:05 UTC the QA smoke job received HTTP 503 and exited 1. Cleanup
+> then failed. At 09:12 UTC a corrected Helm template rendered locally.
+> No deployment or second smoke test is recorded.
+
+Check that the draft leads with the failed QA check, keeps customer impact
+unknown and requests a fresh smoke result against the intended release.
+Review it before sharing. The command prints a prompt and leaves your
+clipboard and ticket untouched.
+
+#### Turn an answer into a learning note
+
+After researching a public topic, run `ai-brief note` and paste the printed
+prompt into the same chat. It takes no topic, transcript or `--repo` option.
+The model drafts a Markdown note from the conversation. Check that the links
+support the claims, the version matches your use case and any verification
+date reflects a real check. Keep unanswered questions visible.
+
+To keep the note, manually copy the Markdown inside the code block into a
+new note in your chosen Obsidian vault. Keep the opening `---` on the first
+line. Search for a phrase from the title or a tag to check retrieval.
+The CLI never opens a vault or saves the answer.
+
+#### Keep two handoffs in the same checkout separate
+
+Use `ai-brief handoff --task DEMO-1 --repo`. Give the next chat the
+reviewed summary. Inspect the original printed command, then append
+`--task DEMO-1` yourself when running it in the intended checkout.
+Choose the name independently from your task list or `task-shell` session.
+Copying the name from the handoff defeats the check.
+
+Names are case-sensitive and visible in the prompt, stamp and possibly
+shell history. Use 1–64 ASCII letters, digits, underscores or hyphens,
+starting with a letter or digit. Without `--repo`, the name only guides
+the summary. No tmux session is required.
+
+A labeled stamp (`v2`) requires `--task` on resume. A different name
+returns 1 before Git checks. A missing name or supplying one for an
+unlabeled stamp (`v1`) returns 2. Existing unlabeled commands still work.
+Use the updated CLI at both ends for labeled stamps. A matching name
+cannot verify the summary or prove the task was completed.
+
+#### Installation
 
 After updating an existing installation, run `dotfiles restow`. If
 `~/bin/ai-brief` already links to a separate script, inspect the link
