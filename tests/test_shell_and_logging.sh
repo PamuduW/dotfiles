@@ -268,5 +268,25 @@ BASH
 
 check 'cloud hints are opt-in, literal and refreshed without per-prompt kubectl calls' test_cloud_prompt
 
+test_gitlab_token_stays_out_of_shell() (
+	local config="$XDG_CONFIG_HOME/agentbot" script="$TEST_HARNESS_ROOT/credentials.sh"
+	mkdir -p "$config"
+	chmod 700 "$config"
+	printf 'GITLAB_MCP_READ_TOKEN=saved-fixture\n' >"$config/gitlab.env"
+	printf 'GITHUB_TOKEN=github-fixture\n' >"$config/github.env"
+	chmod 600 "$config/gitlab.env" "$config/github.env"
+	cat >"$script" <<'BASH'
+source "$TEST_BASHRC"
+[[ ! -v GITLAB_MCP_READ_TOKEN && $GITHUB_MCP_TOKEN == github-fixture ]] || exit 1
+export GITLAB_MCP_READ_TOKEN=explicit-fixture
+source "$TEST_BASHRC"
+[[ $GITLAB_MCP_READ_TOKEN == explicit-fixture ]] || exit 1
+BASH
+	env -i HOME="$HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME" TEST_BASHRC="$REPO_DIR/bash/.bashrc" HISTFILE=/dev/null \
+		PATH=/usr/bin:/bin timeout 10 bash --noprofile --norc -i "$script" </dev/null 2>/dev/null
+)
+
+check 'Bash leaves saved GitLab credentials to Agentbot and preserves explicit overrides and GitHub' test_gitlab_token_stays_out_of_shell
+
 test_harness_cleanup
 finish_tests
