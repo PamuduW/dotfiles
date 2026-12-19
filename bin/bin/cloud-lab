@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script="$(readlink -f -- "${BASH_SOURCE[0]}")"
+if [[ ! -x /usr/bin/python3 ]]; then
+	printf 'cloud-lab requires Python 3. Install the Python component from dotfiles menu.\n' >&2
+	exit 2
+fi
+exec /usr/bin/python3 -I "${script%/bin/bin/cloud-lab}/scripts/cloud_lab.py" "$@"

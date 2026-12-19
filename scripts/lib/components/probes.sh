@@ -1032,6 +1032,7 @@ $HOME/.inputrc|$repo_dir/readline/.inputrc
 $HOME/bin/ex|$repo_dir/bin/bin/ex
 $HOME/bin/clip|$repo_dir/bin/bin/clip
 $HOME/bin/ai-brief|$repo_dir/bin/bin/ai-brief
+$HOME/bin/cloud-lab|$repo_dir/bin/bin/cloud-lab
 $HOME/bin/codex-rc|$repo_dir/bin/bin/codex-rc
 $HOME/bin/git|$repo_dir/bin/bin/git
 $HOME/bin/dotfiles|$repo_dir/bin/bin/dotfiles
