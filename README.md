@@ -443,6 +443,38 @@ workspace; updates do not silently enroll newly detected clients.
 See the [Agentbot memory guide](https://github.com/PamuduW/agentbot#memory-vault)
 for CLI setup, sync, and proposal review.
 
+### Prepare research prompts and switch chats
+
+The Stow `bin` package includes `ai-brief`. It uses system Python 3 and
+prints a prompt for you to review and paste into an approved chat. It
+doesn't contact a model, save a summary or change the clipboard.
+
+```bash
+ai-brief research "How do Helm values files override chart defaults?"
+ai-brief compare "Argo CD and Flux for a small Kubernetes lab"
+ai-brief handoff
+```
+
+Use non-sensitive questions. Shell history and process listings can retain
+arguments. For a handoff, paste the prompt into the current chat, review
+the generated summary, then take that summary to the next session.
+
+In a trusted Git checkout with a commit, add `--repo` to any of these
+commands to include the full commit ID, local time, clean or dirty state
+and a copyable `ai-brief resume` command. Only share this information
+where approved. The stamp also contains short hashes of the checkout
+path, branch reference and Git status. These can link related sessions.
+
+Run the original resume command in the intended checkout. Exit code 0
+means clean Git metadata matched. Code 1 means the checkout changed or
+is dirty. Inspect relevant edits before continuing. The stamp cannot
+verify file contents, ignored files or external evidence. Code 2 means
+invalid arguments or unavailable Git context.
+
+After updating an existing installation, run `dotfiles restow`. If
+`~/bin/ai-brief` already links to a separate script, inspect the link
+and move it aside before restowing. Stow preserves conflicting links.
+
 ### Start optional services
 
 Fresh or migrated Portainer containers are left stopped:

@@ -91,18 +91,19 @@ test_stow_states() {
 	: >"$repo/bash/.bash_aliases"
 	: >"$repo/readline/.inputrc"
 	local name
-	for name in ex clip codex-rc git dotfiles; do : >"$repo/bin/bin/$name"; done
+	for name in ex clip ai-brief codex-rc git dotfiles; do : >"$repo/bin/bin/$name"; done
 
-	for case_name in none all partial wrong-target dangling; do
+	for case_name in none all partial missing-brief wrong-target dangling; do
 		home="$work/stow-$case_name"
 		mkdir -p "$home/bin"
 		case "$case_name" in
-		all | partial)
+		all | partial | missing-brief)
 			ln -sf "$repo/bash/.bashrc" "$home/.bashrc"
 			ln -sf "$repo/bash/.bash_aliases" "$home/.bash_aliases"
 			ln -sf "$repo/readline/.inputrc" "$home/.inputrc"
-			for name in ex clip codex-rc git dotfiles; do
+			for name in ex clip ai-brief codex-rc git dotfiles; do
 				[[ "$case_name" == partial && "$name" == dotfiles ]] && continue
+				[[ "$case_name" == missing-brief && "$name" == ai-brief ]] && continue
 				ln -sf "$repo/bin/bin/$name" "$home/bin/$name"
 			done
 			;;

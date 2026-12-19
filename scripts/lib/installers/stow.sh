@@ -139,7 +139,7 @@ DOTFILES_BACKUP_DIR=''
 
 _dotfiles_managed_targets() {
 	printf '%s\n' bash/.bashrc bash/.bash_aliases readline/.inputrc \
-		bin/bin/ex bin/bin/clip bin/bin/codex-rc bin/bin/git bin/bin/dotfiles
+		bin/bin/ex bin/bin/clip bin/bin/ai-brief bin/bin/codex-rc bin/bin/git bin/bin/dotfiles
 }
 
 backup_existing_dotfiles() {

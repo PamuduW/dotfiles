@@ -50,7 +50,7 @@ test_probe_does_not_require_claude_rc() (
 	ln -s "$REPO_DIR/bash/.bashrc" "$fake_home/.bashrc"
 	ln -s "$REPO_DIR/bash/.bash_aliases" "$fake_home/.bash_aliases"
 	ln -s "$REPO_DIR/readline/.inputrc" "$fake_home/.inputrc"
-	for target in ex clip dotfiles; do
+	for target in ex clip ai-brief dotfiles; do
 		ln -s "$REPO_DIR/bin/bin/$target" "$fake_home/bin/$target"
 	done
 	local output
