@@ -213,6 +213,20 @@ The notification contains the label and exit code. The default label is
 function never reads shell history and returns the original command's status.
 If `notify-send` is missing or fails, the message appears in the terminal.
 
+### GitLab credentials in existing sessions
+
+Bash leaves the saved GitLab read token in Agentbot's private store. With
+the updated GitLab reader, the next tool call picks up a replacement.
+An explicit `GITLAB_MCP_READ_TOKEN` still takes priority. GitHub exports
+are unchanged.
+
+If an older shell automatically exported the token, run
+`unset GITLAB_MCP_READ_TOKEN` in that shell before restarting your AI
+client. Do the same in existing tmux panes you use to launch clients.
+Reloading Bash alone preserves inherited variables. If new panes still
+inherit an old value, check the tmux session and server environment
+without printing credentials. Start a fresh server after saving your work.
+
 ### Task workspaces
 
 From a project directory, run `task-shell ABC-123`. Use a short task name

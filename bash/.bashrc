@@ -215,6 +215,7 @@ export NVM_DIR="$HOME/.nvm"
 export PATH="$HOME/.asdf/bin:$HOME/.asdf/shims:$PATH"
 
 # --- Agentbot MCP credentials ---
+# Agentbot resolves the saved GitLab token per call. Preserve explicit overrides.
 #
 # The managed MCP entries reference their credential by environment variable
 # name, never by value: Claude and Cursor render `${GITHUB_MCP_TOKEN}` into a
@@ -244,8 +245,6 @@ __dotfiles_agentbot_config="${XDG_CONFIG_HOME:-$HOME/.config}/agentbot"
 # catalog references rather than duplicated on disk.
 __dotfiles_export_agentbot_token \
 	"$__dotfiles_agentbot_config/github.env" GITHUB_TOKEN GITHUB_MCP_TOKEN
-__dotfiles_export_agentbot_token \
-	"$__dotfiles_agentbot_config/gitlab.env" GITLAB_MCP_READ_TOKEN GITLAB_MCP_READ_TOKEN
 unset __dotfiles_agentbot_config
 unset -f __dotfiles_export_agentbot_token
 
