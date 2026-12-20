@@ -576,8 +576,11 @@ test_node_upgrade_reports_observed_version_changes() (
 		fi
 		printf '%s\n' "$fixture_before" >"$TEST_HARNESS_ROOT/node-version"
 		node_installed_version() { cat "$TEST_HARNESS_ROOT/node-version"; }
+		node() { printf 'v%s\n' "$(node_installed_version)"; }
+		npm() { echo 12.2.3; }
+		npx() { echo 12.2.3; }
 		nvm() {
-			if [[ "$*" == 'version default' ]]; then printf 'v%s\n' "$(node_installed_version)"; fi
+			if [[ "$1" == version ]]; then node; fi
 			if [[ "$1" == install ]]; then printf '%s\n' "$fixture_after" >"$TEST_HARNESS_ROOT/node-version"; fi
 		}
 		result=''

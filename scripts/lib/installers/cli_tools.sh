@@ -1,4 +1,6 @@
 # shellcheck shell=bash
+# shellcheck source=scripts/lib/node_lts.sh
+source "${BASH_SOURCE[0]%/*}/../node_lts.sh"
 
 # shellcheck source=scripts/lib/installers/activation.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
@@ -34,8 +36,7 @@ install_node_via_nvm() {
 	[[ -s "$NVM_DIR/nvm.sh" ]] && . "$NVM_DIR/nvm.sh"
 
 	log_step "Install latest Node.js LTS via nvm"
-	_run_quiet_command "Node.js install" nvm install --lts || return $?
-	_run_quiet_command "Node.js default alias" nvm alias --no-colors default 'lts/*' || return $?
+	_nvm_install_lts || return $?
 	log_ok "Node.js $(node --version) installed via nvm"
 }
 

@@ -67,7 +67,7 @@ shared_repo_status() {
 # --- Ordered update-step registry ---
 # Preview and apply both consume this registry. A step cannot appear in one
 # phase without declaring the handler used by the other phase.
-UPDATE_STEP_KEYS=(apt graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker node npm go ubuntu_sans_mono obsidian shared repository)
+UPDATE_STEP_KEYS=(apt graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker go ubuntu_sans_mono obsidian shared repository)
 declare -gA UPDATE_STEP_LABEL=(
 	[apt]='apt packages' [graphify]='Graphify CLI' [boost]='Boost CLI'
 	[kubeconform]='Kubeconform' [tflint]='TFLint' [zizmor]='zizmor'
