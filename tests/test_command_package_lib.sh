@@ -235,13 +235,13 @@ test_codex_and_node_metadata_match_standalone_ownership() {
 	[[ "$node_description" == *npm* && "$node_description" != *Codex* ]]
 }
 
-test_install_defaults_enable_boost_and_exclude_identity_setup() {
+test_install_defaults_exclude_only_identity() (
 	local key
 	comp_registry_init
 	[[ "${#COMP_KEYS[@]}" -eq 35 ]] || return 1
 	for key in "${COMP_KEYS[@]}"; do
 		case "$key" in
-		git_identity | playwright_cli | terraform_mcp)
+		git_identity)
 			[[ "${COMP_ON[$key]:-}" -eq 0 ]] || return 1
 			;;
 		*)
@@ -251,8 +251,18 @@ test_install_defaults_enable_boost_and_exclude_identity_setup() {
 	done
 	[[ "$(comp_dependency graphify_cli)" == python ]] || return 1
 	[[ "${COMP_ON[graphify_cli]:-}" -eq 1 && "${COMP_ON[python]:-}" -eq 1 ]] || return 1
-	[[ "${COMP_ON[boost_cli]:-}" -eq 1 ]]
-}
+	unset DOTFILES_COMPONENTS
+	apply_dotfiles_components_env || return 1
+	for key in "${COMP_KEYS[@]}"; do
+		if [[ "$key" == git_identity ]]; then
+			[[ "${COMP_ON[$key]}" == 0 ]] || return 1
+		else
+			[[ "${COMP_ON[$key]}" == 1 ]] || return 1
+		fi
+	done
+	DOTFILES_COMPONENTS=playwright_cli apply_dotfiles_components_env || return 1
+	is_on playwright_cli && is_on nodejs && ! is_on terraform_mcp && ! is_on git_identity
+)
 
 test_python_component_owns_default_global_packages() {
 	local expected=(
@@ -408,7 +418,7 @@ expect_success 'table column headers remain bold white' test_table_column_header
 expect_success 'component registry exposes the exact 35 described component IDs' test_component_registry_has_exact_35_with_release_clis
 expect_success 'Boost component text does not claim a version pin' test_boost_description_does_not_claim_a_pin
 expect_success 'Codex and Node component metadata reflect standalone ownership' test_codex_and_node_metadata_match_standalone_ownership
-expect_success 'install defaults enable Boost and leave identity to the operator' test_install_defaults_enable_boost_and_exclude_identity_setup
+expect_success 'setup selects everything except Git identity and honors explicit lists' test_install_defaults_exclude_only_identity
 expect_success 'Python component owns globally installed common packages and is enabled by default' test_python_component_owns_default_global_packages
 expect_success 'package metadata contains 66 unique described names in 12/13/12/29 tags' test_package_metadata_has_exact_66_with_descriptions
 expect_success 'Package lib renders all 20 components without probes or side effects' test_package_lib_components_are_metadata_only

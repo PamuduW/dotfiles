@@ -17,9 +17,10 @@ logic, Command lib, Package lib, and user documentation.
 | Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli`, `terraform_mcp` |
 | Desktop and shell | `ubuntu_sans_mono_fonts`, `obsidian`, `dotfiles`, `wsl_conf` |
 
-Git identity, Playwright CLI and the Terraform MCP server are disabled by
-default. Other components
-start selected. Dependencies are enforced by the registry; Portainer and
+Setup selects all components except Git identity, including Playwright CLI
+and the Terraform MCP server. The same default applies to unattended setup.
+An explicit `DOTFILES_COMPONENTS` list replaces the defaults and the
+registry adds dependencies. Portainer and
 lazydocker depend on Docker, and Stow deployment depends on system packages.
 
 Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy and Infracost share one installer
@@ -85,7 +86,7 @@ npm dependencies alone are about 460 MB. Rules, dictionaries and Mermaid
 configuration belong to each repository.
 
 Playwright CLI (`playwright-cli`, from `@playwright/cli`) lets agents open
-pages, click, fill, assert and save screenshots. It is off by default. Its
+pages, click, fill, assert and save screenshots. Its
 wrapper exports `NO_UPDATE_NOTIFIER=1`, because the CLI's daily update notice
 advises `npm install -g`, which would bypass Dotfiles ownership. When the
 Chrome headless shell is installed and the caller has not chosen a browser,

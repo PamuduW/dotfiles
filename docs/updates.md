@@ -46,12 +46,15 @@ stops is the one reported.
 
 The update report separates installed, available, and action. Remote checks run
 through bounded helpers so one stalled tool does not freeze the full report.
-Managed update modules cover apt, Graphify, Boost, Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy, Infracost,
+Managed update modules cover apt, user-local GitHub CLI, Graphify, Boost, Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy, Infracost,
 Chrome headless shell, Node.js, npm,
 markdownlint-cli2, CSpell, Mermaid CLI, Playwright CLI, Cursor, Codex, Claude, Antigravity,
 lazygit, lazydocker, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
 
-Node and npm run before the npm CLI tools. Normal setup keeps an existing
+Node and npm run before the npm CLI tools. The npm upgrade and retry
+instruction use one target lookup during apply. The summary retains the
+preview snapshot except that it reads back GitHub CLI, Node and npm after a successful
+upgrade or recovery. Normal setup keeps an existing
 Node 24 or newer. Updates require an installed nvm default or the legacy
 `lts/*` default with a recoverable installed LTS. An unselected runtime
 stays unselected. Only nvm-managed npm is upgraded.
@@ -89,6 +92,43 @@ shadowed commands are preserved and reported. Antigravity compares
 `agy update`; the CLI also updates itself in the background, so the row can
 move between runs without Dotfiles doing anything.
 
+## User-local GitHub CLI
+
+APT manages `/usr/bin/gh` separately. When `command -v gh` prints
+`~/.local/bin/gh` with the home directory expanded, Dotfiles updates
+that existing override by default when its receipt verifies. This step never creates a second installation.
+It requires the private vendor receipt at
+`~/.local/share/vendor-upgrades/gh.json`. The executable and receipt must
+belong to you, have no redirected paths and agree on the binary SHA-256 and
+version. The receipt must identify `gh`, the official `cli/cli` release tag
+URL and the original manual upstream owner or Dotfiles.
+
+Preview the update before applying it if you want to inspect the target.
+
+```bash
+dotfiles update --dry-run
+dotfiles fu
+gh --version
+```
+
+The first approved run downloads the stable Linux amd64 or arm64 archive,
+even if the manual copy already reports the same version. It checks the
+release asset digest from GitHub and runs the staged executable with
+`--version`. The digest comes from the same provider as the archive.
+Dotfiles refuses downgrades. A successful activation changes the receipt
+owner to `dotfiles`. Subsequent `dotfiles update` and `dotfiles fu` runs
+check it automatically. Set `DOTFILES_MANAGE_GH=0` to pause this step for
+a run, or export the setting in your local shell configuration to keep it off.
+
+Each replacement saves `gh` and `gh.json` in the private
+`~/.local/share/vendor-upgrades/gh-backup.*` directory printed during apply.
+A receipt publication failure triggers rollback. For a manual rollback,
+stop concurrent updates and restore both files from the same backup to
+`~/.local/bin/gh` and `~/.local/share/vendor-upgrades/gh.json`, preserving
+permissions. Run `gh --version` and inspect the next preview. Restoring a
+manual receipt makes the copy eligible for automatic adoption again. Set
+`DOTFILES_MANAGE_GH=0` before updating if you want to keep the restored version.
+
 ## Version managers
 
 Updating a runtime and updating the manager that installs it are separate.
@@ -102,7 +142,6 @@ rollback first.
 | nvm | When missing, from the reviewed 0.41.0 installer | No; it updates Node through nvm | In a clean `~/.nvm` checkout, fetch tags and check out the reviewed tag; never force over local changes | Check out the previous tag; Node directories stay |
 | asdf | When missing, or replacing the old Bash version, from the latest release after its SHA-256 digest verifies | No; it updates Go through asdf | Replace `~/.asdf/bin/asdf` with the release binary after its digest verifies | Keep the previous binary beside it until the new one reports its version |
 | uv | When missing, through the Graphify installer | No; it updates Graphify through uv | `uv self update VERSION`, only for a standalone install | Keep the previous `uv` and `uvx` executables |
-| GitHub CLI (user-local) | No; the APT `gh` is separate | No | Fetch the exact release asset, check its digest, replace the binary, update its vendor receipt | Keep the previous binary and receipt |
 
 Compare manager versions with their official release pages. Check APT
 backlogs against distribution security notices rather than upstream

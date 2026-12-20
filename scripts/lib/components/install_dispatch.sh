@@ -227,7 +227,7 @@ _install_shell_notice() {
 dotfiles_shell_config_snapshot() {
 	local file
 	for file in .bashrc .bash_aliases .inputrc .bash_profile; do
-		printf '%s:%s\n' "$file" "$(cksum <"$HOME/$file" 2>/dev/null || echo missing)"
+		printf '%s:%s\n' "$file" "$(cksum 2>/dev/null <"$HOME/$file" || echo missing)"
 	done
 }
 

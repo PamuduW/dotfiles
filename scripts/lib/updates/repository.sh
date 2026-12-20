@@ -67,9 +67,9 @@ shared_repo_status() {
 # --- Ordered update-step registry ---
 # Preview and apply both consume this registry. A step cannot appear in one
 # phase without declaring the handler used by the other phase.
-UPDATE_STEP_KEYS=(apt graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker go ubuntu_sans_mono obsidian shared repository)
+UPDATE_STEP_KEYS=(apt github_cli graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker go ubuntu_sans_mono obsidian shared repository)
 declare -gA UPDATE_STEP_LABEL=(
-	[apt]='apt packages' [graphify]='Graphify CLI' [boost]='Boost CLI'
+	[github_cli]='GitHub CLI (local)' [apt]='apt packages' [graphify]='Graphify CLI' [boost]='Boost CLI'
 	[kubeconform]='Kubeconform' [tflint]='TFLint' [zizmor]='zizmor'
 	[vale]='Vale' [yt_dlp]='yt-dlp' [trivy]='Trivy' [infracost]='Infracost' [terraform_mcp]='Terraform MCP server' [chrome_headless]='Chrome headless shell'
 	[markdownlint_cli2]='markdownlint-cli2' [cspell]='CSpell' [mermaid_cli]='Mermaid CLI' [playwright_cli]='Playwright CLI'
@@ -80,7 +80,7 @@ declare -gA UPDATE_STEP_LABEL=(
 	[ubuntu_sans_mono]='Ubuntu Sans Mono fonts' [obsidian]='Obsidian' [shared]='shared repo' [repository]='dotfiles repo'
 )
 declare -gA UPDATE_STEP_CHECK=(
-	[apt]=check_apt [graphify]=check_graphify_cli [boost]=check_boost_cli
+	[github_cli]=check_github_cli [apt]=check_apt [graphify]=check_graphify_cli [boost]=check_boost_cli
 	[kubeconform]=check_kubeconform [tflint]=check_tflint [zizmor]=check_zizmor
 	[vale]=check_vale [yt_dlp]=check_yt_dlp [trivy]=check_trivy [infracost]=check_infracost [terraform_mcp]=check_terraform_mcp
 	[chrome_headless]=check_chrome_headless
@@ -94,7 +94,7 @@ declare -gA UPDATE_STEP_CHECK=(
 	[repository]=dotfiles_repo_status
 )
 declare -gA UPDATE_STEP_APPLY=(
-	[apt]=_apply_apt_update_step [graphify]=upgrade_graphify_cli [boost]=upgrade_boost_cli
+	[github_cli]=upgrade_github_cli [apt]=_apply_apt_update_step [graphify]=upgrade_graphify_cli [boost]=upgrade_boost_cli
 	[kubeconform]=upgrade_kubeconform [tflint]=upgrade_tflint [zizmor]=upgrade_zizmor
 	[vale]=upgrade_vale [yt_dlp]=upgrade_yt_dlp [trivy]=upgrade_trivy [infracost]=upgrade_infracost [terraform_mcp]=upgrade_terraform_mcp
 	[chrome_headless]=upgrade_chrome_headless
@@ -102,12 +102,12 @@ declare -gA UPDATE_STEP_APPLY=(
 	[cursor]=upgrade_cursor_cli [codex]=upgrade_codex_cli [claude]=upgrade_claude_cli
 	[antigravity]=upgrade_antigravity_cli
 	[lazygit]=upgrade_lazygit [lazydocker]=upgrade_lazydocker
-	[node]=upgrade_node [npm]=_apply_npm_update_step [go]=upgrade_go
+	[node]=upgrade_node [npm]=upgrade_npm [go]=upgrade_go
 	[ubuntu_sans_mono]=upgrade_ubuntu_sans_mono [obsidian]=upgrade_obsidian
 	[shared]=_apply_repository_update_step [repository]=_apply_repository_update_step
 )
 declare -gA UPDATE_STEP_RETRY=(
-	[apt]='sudo apt-get upgrade' [graphify]='uv tool upgrade --no-python-downloads graphifyy'
+	[github_cli]='dotfiles update' [apt]='sudo apt-get upgrade' [graphify]='uv tool upgrade --no-python-downloads graphifyy'
 	[boost]='dotfiles update' [cursor]='dotfiles update'
 	[kubeconform]='dotfiles update' [tflint]='dotfiles update' [zizmor]='dotfiles update'
 	[vale]='dotfiles update' [yt_dlp]='dotfiles update' [trivy]='dotfiles update' [infracost]='dotfiles update' [terraform_mcp]='dotfiles update'

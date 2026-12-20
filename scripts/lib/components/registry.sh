@@ -240,7 +240,7 @@ comp_define infracost \
 comp_define terraform_mcp \
 	--label 'Terraform MCP server (registry docs for agents)' \
 	--plan 'Terraform MCP server' \
-	--detail 'signed HashiCorp release; off by default' \
+	--detail 'signed HashiCorp release' \
 	--order 6 \
 	--desc $'Installs HashiCorp\'s terraform-mcp-server to ~/.local/bin after verifying\nits SHA256SUMS signature against HashiCorp\'s release key, by fingerprint. Agentbot\nregisters it with only the public registry toolset; no Terraform Cloud token.'
 
@@ -271,7 +271,7 @@ comp_define mermaid_cli \
 comp_define playwright_cli \
 	--label 'Playwright CLI (browser automation for agents)' \
 	--plan 'Playwright CLI' \
-	--detail 'latest npm release, own prefix; off by default' \
+	--detail 'latest npm release, own prefix' \
 	--depends 'nodejs' \
 	--order 13 \
 	--desc $'Installs the latest @playwright/cli into ~/.local/share/dotfiles-npm for\nagent browser automation on the Chrome headless shell. See docs/components.md.'
@@ -461,12 +461,8 @@ comp_registry_init() {
 		COMP_ON["$_key"]=1
 	done
 
-	# Identity remains an explicit user decision, and Playwright CLI and the
-	# Terraform MCP server are optional agent capabilities. All other setup
-	# components start selected.
+	# Git identity requires the operator's name and email.
 	COMP_ON[git_identity]=0
-	COMP_ON[playwright_cli]=0
-	COMP_ON[terraform_mcp]=0
 }
 
 # Non-interactive: honor DOTFILES_COMPONENTS (comma-separated COMP_KEYS);
