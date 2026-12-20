@@ -18,11 +18,12 @@ browser_report() (
 		if [[ "$name" == xdg-open-wsl ]]; then
 			# shellcheck disable=SC2016 # The stub's own shell expands $1.
 			printf '#!/bin/sh\nopen_wsl() { explorer.exe "$1"; }\n' >"$bin/xdg-open"
+			name=xdg-open
 		else
 			printf '#!/bin/sh\nexit 0\n' >"$bin/$name"
 		fi
+		chmod +x "$bin/$name"
 	done
-	chmod +x "$bin"/*
 	hash -r
 	PATH="$bin"
 	log_skip() { printf 'SKIP %s\n' "$1"; }

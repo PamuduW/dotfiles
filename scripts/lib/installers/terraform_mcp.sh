@@ -2,7 +2,7 @@
 
 # HashiCorp's Terraform MCP server, installed to ~/.local/bin for Agentbot's
 # terraform_registry MCP entry, which runs it with only the public registry
-# toolset. Off by default.
+# toolset.
 #
 # HashiCorp publishes it on releases.hashicorp.com, not as GitHub release
 # assets, so the GitHub digest check the other release tools use does not

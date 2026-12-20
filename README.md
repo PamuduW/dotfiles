@@ -369,7 +369,7 @@ The registry contains 34 components:
 | Containers | Docker Engine, Portainer CE LTS, lazydocker |
 | Developer tools | Graphify CLI, Boost CLI, lazygit, Kubeconform, TFLint, zizmor, Trivy, Infracost, Chrome headless shell, Ubuntu Sans Mono fonts |
 | Writing and documents | Vale, CSpell, markdownlint-cli2, Mermaid CLI, yt-dlp |
-| Agent CLIs | Cursor, standalone Codex, Claude, Antigravity, Playwright CLI and Terraform MCP server (both off by default) |
+| Agent CLIs | Cursor, standalone Codex, Claude, Antigravity, Playwright CLI and Terraform MCP server |
 | Desktop apps (WSLg) | Obsidian |
 | Shell and Git | Stow packages, Git identity, Git credentials/submodule defaults |
 
@@ -378,6 +378,11 @@ GitHub publishes for it, and opens on the Windows desktop through WSLg (from the
 Start menu or by running `obsidian`). The install is skipped when the session has
 no GUI display, and an Obsidian installed another way is left alone. Full update
 keeps it current once it is installed.
+
+APT installs GitHub CLI. If a verified `~/.local/bin/gh` takes precedence,
+`dotfiles fu` also [updates the user-local copy](docs/updates.md#user-local-github-cli)
+by default. Set `DOTFILES_MANAGE_GH=0` to leave it alone. Unrecognized
+installations stay under their existing manager.
 
 Lazygit and lazydocker install in `~/.local/bin`. Updates require a matching
 Dotfiles checksum receipt; existing installations elsewhere, including legacy

@@ -242,6 +242,11 @@ print_upgrade_summary() {
 		failed) ((++fail_count)) ;;
 		not-run) ((++not_run_count)) ;;
 		esac
+		case "$component:$result" in
+		"Node.js (nvm):recovered" | "Node.js (nvm):updated") installed="$(node_installed_version)" ;;
+		"GitHub CLI (local):updated") installed="$(_gh_local_state)" && installed="${installed%%|*}" ;;
+		npm:updated) installed="$(npm_installed_version)" ;;
+		esac
 		display="$(_upgrade_result_display "$result")"
 		_print_check_table_row "$component" "$installed" "$available" "$display" result
 	done
@@ -311,12 +316,6 @@ _apply_apt_update_step() {
 	_update_apt_packages
 }
 
-_apply_npm_update_step() {
-	local target
-	target="$(npm_available_version)"
-	upgrade_npm "$target"
-}
-
 _apply_repository_update_step() {
 	upgrade_result_set checked-no-change
 }
@@ -382,8 +381,10 @@ _run_update_downstream() {
 			if npm_version_token_is_safe "$npm_target"; then
 				retry="npm install -g npm@${npm_target} --engine-strict --allow-remote=all"
 			fi
+			_run_upgrade_step "$label" "$retry" "$apply" "$npm_target"
+		else
+			_run_upgrade_step "$label" "$retry" "$apply"
 		fi
-		_run_upgrade_step "$label" "$retry" "$apply"
 	done
 	# Closes the last component, so the summary does not start hard against it.
 	log_component_rule

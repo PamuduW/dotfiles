@@ -322,6 +322,7 @@ test_complete_consumer_inventory() {
 		"$REPO_DIR/scripts/lib/installers/boost.sh"
 		"$REPO_DIR/scripts/lib/installers/release_cli.sh"
 		"$REPO_DIR/scripts/lib/installers/obsidian.sh"
+		"$REPO_DIR/scripts/lib/updates/github_cli.sh"
 	)
 	assert_sensitive_urls_use_boundary "${files[@]}" || return 1
 	local found

@@ -362,6 +362,17 @@ test_upgrade_summary_marks_repo_gate_as_handled() (
 	grep -Fq 'checked/no change' <<<"$output"
 )
 
+test_summary_shows_recovered_runtimes() (
+	local -a prior=('Node.js (nvm)|not installed|26.15.1|refresh-required' 'npm|not installed|—|refresh-required')
+	UPGRADE_STEP_RESULT=(['Node.js (nvm)']=recovered ['npm']=updated)
+	node_installed_version() { echo 26.15.1; }
+	npm_installed_version() { echo 12.2.3; }
+	local output
+	output="$(DOTFILES_REPORT_COLS=280 NO_COLOR=1 print_upgrade_summary '' prior)" || return 1
+	[[ "$output" != *'not installed'* && "$output" == *12.2.3* ]] || return 1
+	awk '/[|]/ && length > 144 {exit 1}' <<<"$output"
+)
+
 test_update_preview_and_summary_share_one_snapshot() (
 	local calls="$TEST_HARNESS_ROOT/update-snapshot.calls"
 	: >"$calls"
@@ -396,7 +407,7 @@ test_the_apt_index_is_refreshed_once_per_run() (
 
 test_update_step_registry_has_stable_complete_pairs() (
 	local expected=(
-		'apt packages' 'Graphify CLI' 'Boost CLI' Kubeconform TFLint zizmor
+		'apt packages' 'GitHub CLI (local)' 'Graphify CLI' 'Boost CLI' Kubeconform TFLint zizmor
 		Vale yt-dlp Trivy Infracost 'Terraform MCP server' 'Chrome headless shell' 'Node.js (nvm)' npm markdownlint-cli2 CSpell 'Mermaid CLI' 'Playwright CLI' 'Cursor CLI' 'Codex CLI'
 		'Claude CLI' 'Antigravity CLI' lazygit lazydocker
 		'Go (asdf)' 'Ubuntu Sans Mono fonts' Obsidian 'shared repo' 'dotfiles repo'
@@ -606,6 +617,7 @@ test_a_step_records_its_own_wall_clock() (
 
 expect_success 'the update closes on what it spent' test_update_closes_on_what_it_spent
 expect_success 'an upgrade step records its own wall clock' test_a_step_records_its_own_wall_clock
+expect_success 'summary shows verified runtime versions in a compact table' test_summary_shows_recovered_runtimes
 expect_success 'update preview and summary share one captured snapshot' test_update_preview_and_summary_share_one_snapshot
 expect_success 'update registry has stable complete check and apply pairs' test_update_step_registry_has_stable_complete_pairs
 expect_success 'the update command alone loads every step handler' test_update_command_loads_every_step_handler

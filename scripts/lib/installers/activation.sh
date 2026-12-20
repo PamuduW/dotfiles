@@ -3,7 +3,7 @@
 # Activate a staged file or tree, retaining the previous install until its
 # optional command link and version stamp have both been published.
 activate_managed_install() (
-	local staged="$1" destination="$2" link="$3" stamp="$4" executable="$5" version="$6"
+	local staged="$1" destination="$2" link="$3" stamp="$4" executable="$5" version="$6" stamp_mode="${7:-0644}"
 	local staged_device destination_device target backup link_tmp='' stamp_tmp='' started=0 committed=0 had_destination=0
 	local had_link=0 had_stamp=0
 	[[ ! -L "$destination" && ! -d "$link" && ! -d "$stamp" ]] || return 1
@@ -67,14 +67,14 @@ activate_managed_install() (
 		ln -sfnT -- "$target" "$link_tmp" || return $?
 	fi
 	if [[ -n "$stamp" ]]; then
-		install -d -m 0755 "$(dirname -- "$stamp")" || return $?
+		[[ -d "$(dirname -- "$stamp")" ]] || install -d -m 0755 "$(dirname -- "$stamp")" || return $?
 		if [[ -e "$stamp" || -L "$stamp" ]]; then
 			cp -a -- "$stamp" "$backup/stamp" || return $?
 			had_stamp=1
 		fi
 		stamp_tmp="$(mktemp "${stamp}.XXXXXX")" || return 1
 		printf '%s\n' "$version" >"$stamp_tmp" || return $?
-		chmod 0644 "$stamp_tmp" || return $?
+		chmod "$stamp_mode" "$stamp_tmp" || return $?
 	fi
 	started=1
 	if ((had_destination)); then
