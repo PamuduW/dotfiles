@@ -264,7 +264,7 @@ EOF
 
 test_release_installers_routed() {
 	local file="$REPO_DIR/scripts/lib/installers/github_release.sh"
-	[[ "$(grep -c 'github_curl -fsSL' "$file")" -eq 2 ]] && assert_sensitive_urls_use_boundary "$file"
+	[[ "$(grep -c 'github_curl -fsSL' "$file")" -eq 3 ]] && assert_sensitive_urls_use_boundary "$file"
 }
 
 test_release_installer_standalone_source_stays_anonymous() {
@@ -322,7 +322,6 @@ test_complete_consumer_inventory() {
 		"$REPO_DIR/scripts/lib/installers/boost.sh"
 		"$REPO_DIR/scripts/lib/installers/release_cli.sh"
 		"$REPO_DIR/scripts/lib/installers/obsidian.sh"
-		"$REPO_DIR/scripts/lib/updates/github_cli.sh"
 	)
 	assert_sensitive_urls_use_boundary "${files[@]}" || return 1
 	local found
@@ -543,7 +542,7 @@ expect_success 'curl status and diagnostics propagate with defensive redaction' 
 expect_success 'no-newline curl stderr is preserved byte-for-byte except token redaction' test_no_newline_stderr_is_redacted_byte_exactly
 expect_success 'runtime canary is absent from output, logs, Git, snapshot, and diff' test_canary_absent_from_surfaces
 expect_success 'sampled curl process command line contains no secret or auth value' test_proc_cmdline_has_no_secret
-expect_success 'lazygit and lazydocker archives and checksums use the boundary' test_release_installers_routed
+expect_success 'GitHub CLI, lazygit and lazydocker downloads use the boundary' test_release_installers_routed
 expect_success 'standalone release installer sources boundary and stays anonymous without token helper' test_release_installer_standalone_source_stays_anonymous
 expect_success 'font and CLI release downloads use the GitHub boundary' test_fonts_and_cli_releases_routed
 expect_success 'global dotfiles release downloads use the boundary' test_global_dotfiles_routed

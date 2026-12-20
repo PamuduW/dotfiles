@@ -94,14 +94,23 @@ move between runs without Dotfiles doing anything.
 
 ## User-local GitHub CLI
 
-APT manages `/usr/bin/gh` separately. When `command -v gh` prints
-`~/.local/bin/gh` with the home directory expanded, Dotfiles updates
-that existing override by default when its receipt verifies. This step never creates a second installation.
-It requires the private vendor receipt at
-`~/.local/share/vendor-upgrades/gh.json`. The executable and receipt must
-belong to you, have no redirected paths and agree on the binary SHA-256 and
-version. The receipt must identify `gh`, the official `cli/cli` release tag
-URL and the original manual upstream owner or Dotfiles.
+Setup selects **GitHub CLI (gh)** by default. The `github_cli` component
+installs the latest verified release in `~/.local/bin/gh` and creates a
+private receipt at `~/.local/share/vendor-upgrades/gh.json`. APT manages
+`/usr/bin/gh` separately. Open a fresh terminal after setup and check
+`command -v gh` to confirm the user-local copy takes precedence.
+
+On a machine with only the APT copy, select GitHub CLI in
+`dotfiles menu --install`. Normal setup skips an existing verified local
+installation. Forced setup (`x`) reinstalls it, including the current
+version. Both preserve unrecognized binaries, redirected paths and
+orphaned receipts. The executable and receipt must belong to you and
+agree on the binary SHA-256 and version. The receipt must identify `gh`,
+the official `cli/cli` release tag URL and the original manual upstream
+owner or Dotfiles.
+
+`dotfiles fu` maintains an existing local installation. It leaves APT-only
+machines on APT until you select the component in setup.
 
 Preview the update before applying it if you want to inspect the target.
 
@@ -111,13 +120,13 @@ dotfiles fu
 gh --version
 ```
 
-The first approved run downloads the stable Linux amd64 or arm64 archive,
+The first install or adoption downloads the stable Linux amd64 or arm64 archive,
 even if the manual copy already reports the same version. It checks the
 release asset digest from GitHub and runs the staged executable with
 `--version`. The digest comes from the same provider as the archive.
 Dotfiles refuses downgrades. A successful activation changes the receipt
 owner to `dotfiles`. Subsequent `dotfiles update` and `dotfiles fu` runs
-check it automatically. Set `DOTFILES_MANAGE_GH=0` to pause this step for
+check it automatically. Set `DOTFILES_MANAGE_GH=0` to skip local installation and updates for
 a run, or export the setting in your local shell configuration to keep it off.
 
 Each replacement saves `gh` and `gh.json` in the private

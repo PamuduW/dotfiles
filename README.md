@@ -360,7 +360,7 @@ isolation. Normal practice does not mount this binary or sign in.
 
 ## Component summary
 
-The registry contains 34 components:
+The registry contains 36 components. Setup selects 35 by default and leaves Git identity unchecked.
 
 | Area | Components |
 |---|---|
@@ -371,7 +371,7 @@ The registry contains 34 components:
 | Writing and documents | Vale, CSpell, markdownlint-cli2, Mermaid CLI, yt-dlp |
 | Agent CLIs | Cursor, standalone Codex, Claude, Antigravity, Playwright CLI and Terraform MCP server |
 | Desktop apps (WSLg) | Obsidian |
-| Shell and Git | Stow packages, Git identity, Git credentials/submodule defaults |
+| Shell and Git | Stow packages, GitHub CLI, Git identity, Git credentials/submodule defaults |
 
 Obsidian installs from its official amd64 `.deb`, verified against the SHA-256
 GitHub publishes for it, and opens on the Windows desktop through WSLg (from the
@@ -379,10 +379,11 @@ Start menu or by running `obsidian`). The install is skipped when the session ha
 no GUI display, and an Obsidian installed another way is left alone. Full update
 keeps it current once it is installed.
 
-APT installs GitHub CLI. If a verified `~/.local/bin/gh` takes precedence,
-`dotfiles fu` also [updates the user-local copy](docs/updates.md#user-local-github-cli)
-by default. Set `DOTFILES_MANAGE_GH=0` to leave it alone. Unrecognized
-installations stay under their existing manager.
+The **GitHub CLI (gh)** component installs the latest verified upstream
+release in `~/.local/bin/gh`. The system packages keep the APT copy at
+`/usr/bin/gh`. Select GitHub CLI in `dotfiles menu --install` to add it to
+an APT-only machine. `dotfiles fu` [maintains an existing verified local copy](docs/updates.md#user-local-github-cli).
+Set `DOTFILES_MANAGE_GH=0` to skip local installation and updates.
 
 Lazygit and lazydocker install in `~/.local/bin`. Updates require a matching
 Dotfiles checksum receipt; existing installations elsewhere, including legacy

@@ -2,14 +2,14 @@
 
 ## Registry
 
-`scripts/lib/components/registry.sh` defines the 34 component keys,
+`scripts/lib/components/registry.sh` defines the 36 component keys,
 labels, plan details, descriptions, package tags, dependencies, and installation
 order. Keep those records synchronized with probes, install dispatch, update
 logic, Command lib, Package lib, and user documentation.
 
 | Group | Components |
 |---|---|
-| Identity and Git | `git_identity`, `git_credential` |
+| Identity and Git | `git_identity`, `git_credential`, `github_cli` |
 | System and language runtimes | `system_packages`, `python`, `powershell`, `go`, `nodejs`, `direnv` |
 | Containers | `docker`, `portainer`, `lazydocker` |
 | Development tools | `graphify_cli`, `boost_cli`, `lazygit`, `kubeconform`, `tflint`, `zizmor`, `trivy`, `infracost`, `chrome_headless` |
@@ -22,6 +22,11 @@ and the Terraform MCP server. The same default applies to unattended setup.
 An explicit `DOTFILES_COMPONENTS` list replaces the defaults and the
 registry adds dependencies. Portainer and
 lazydocker depend on Docker, and Stow deployment depends on system packages.
+
+`github_cli` depends on `system_packages` for download and verification
+tools. The APT package remains available. The GitHub CLI component manages
+`~/.local/bin/gh` separately and shows its verified version in the install
+summary. [Setup, updates and rollback](updates.md#user-local-github-cli)
 
 Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy and Infracost share one installer
 (`scripts/lib/installers/release_cli.sh`) and one row table

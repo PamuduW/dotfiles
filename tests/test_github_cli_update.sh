@@ -8,11 +8,16 @@ test_harness_init
 test_harness_report_init
 source "$ROOT/scripts/lib/updates/common.sh"
 source "$ROOT/scripts/lib/tool_resolve.sh"
-source "$ROOT/scripts/lib/installers/activation.sh"
+source "$ROOT/scripts/lib/installers/logging.sh"
+source "$ROOT/scripts/lib/installers/github_release.sh"
+source "$ROOT/scripts/lib/components/load.sh"
+source "$ROOT/scripts/lib/full_update.sh"
 source "$ROOT/scripts/lib/updates/github_cli.sh"
 
 NOT_INSTALLED='not installed'
+log_step() { :; }
 log_skip() { :; }
+github_latest_release_version() { _github_latest_version "$@"; }
 log_warn() { :; }
 log_ok() { :; }
 _linux_github_arch_suffix() { echo x86_64; }
@@ -33,7 +38,7 @@ github_curl() {
 
 fixture() {
 	HOME="$(mktemp -d "$TEST_HARNESS_ROOT/gh.XXXXXX")"
-	export HOME PATH="$HOME/.local/bin:$PATH"
+	export HOME PATH="$HOME/.local/bin:$TEST_FAKE_BIN:/usr/bin:/bin"
 	local dir=gh_2.108.0_linux_amd64
 	bin="$HOME/.local/bin/gh"
 	receipt="$HOME/.local/share/vendor-upgrades/gh.json"
@@ -53,6 +58,44 @@ fixture() {
 	cp "$receipt" "$HOME/original"
 	unset DOTFILES_MANAGE_GH
 }
+
+test_fresh_install() (
+	fixture
+	mv "$bin" "$HOME/old-gh"
+	mv "$receipt" "$HOME/old-receipt"
+	rmdir "${receipt%/*}" "${bin%/*}"
+	[[ "$(comp_probe github_cli)" == missing* ]] || return 1
+	is_on github_cli || return 1
+	ui_print_plan_row() { echo "$1|$2|$3"; }
+	[[ "$(comp_plan_row github_cli)" == "GitHub CLI|"*"|1" ]] || return 1
+	[[ "$(comp_dependency github_cli)" == system_packages ]] || return 1
+	comp_install github_cli || return 1
+	[[ "$(_gh_local_state)" == '2.108.0|dotfiles' ]] || return 1
+	[[ "$(comp_probe github_cli)" == 'installed|gh 2.108.0 (Dotfiles managed)' ]] || return 1
+	[[ "$(stat -c %a "$receipt")" == 600 ]] || return 1
+	: >"$log"
+	comp_install github_cli || return 1
+	[[ ! -s "$log" ]] || return 1
+	DOTFILES_FORCE_REINSTALL=1 comp_install github_cli || return 1
+	[[ -s "$log" ]] && cmp "${receipt%/*}"/gh-backup.*/gh "$bin" || return 1
+	_full_update_kept_by_update_step github_cli
+)
+
+test_fresh_failure() (
+	fixture
+	mv "$bin" "$HOME/old-gh"
+	mv "$receipt" "$HOME/old-receipt"
+	corrupt=1
+	if comp_install github_cli; then return 1; fi
+	[[ ! -e "$bin" && ! -e "$receipt" ]]
+)
+
+test_preserve_external() (
+	fixture
+	mv "$receipt" "$HOME/unmanaged"
+	if DOTFILES_FORCE_REINSTALL=1 comp_install github_cli; then return 1; fi
+	[[ ! -e "$log" && ! -e "$receipt" ]] && grep -q 2.106.1 "$bin"
+)
 
 test_default_update() (
 	fixture
@@ -99,6 +142,9 @@ test_rejection() (
 	cmp "$receipt" "$HOME/original" && grep -q 2.106.1 "$bin"
 )
 
+expect_success 'fresh GitHub CLI selection, install, summary probe, skip and forced reinstall' test_fresh_install
+expect_success 'corrupt fresh release leaves no binary or receipt' test_fresh_failure
+expect_success 'forced setup preserves an unmanaged GitHub CLI' test_preserve_external
 expect_success 'no receipt means no adoption or downloads' test_missing_receipt
 expect_success 'verified gh updates by default, supports opt-out and has a read-only preview' test_default_update
 expect_success 'modified gh is preserved' test_rejection edited

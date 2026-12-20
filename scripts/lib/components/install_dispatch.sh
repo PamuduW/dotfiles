@@ -90,6 +90,10 @@ _comp_install_go() {
 	install_go_via_asdf
 }
 
+_comp_install_github_cli() {
+	install_github_cli
+}
+
 _comp_install_lazygit() {
 	if command -v lazygit >/dev/null 2>&1 && skip_unless_forced "lazygit already installed"; then
 		return 0

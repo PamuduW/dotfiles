@@ -1225,6 +1225,19 @@ print_install_summary() {
 	_install_closing_lines "$ok_count" "$miss_count"
 }
 
+_comp_probe_github_cli() {
+	local state owner
+	if state="$(_gh_local_state 2>/dev/null)"; then
+		owner="${state#*|}"
+		if [[ "$owner" == dotfiles ]]; then owner='Dotfiles managed'; else owner='verified manual'; fi
+		printf 'installed|gh %s (%s)\n' "${state%%|*}" "$owner"
+	elif [[ ! -e "$HOME/.local/bin/gh" && ! -L "$HOME/.local/bin/gh" ]]; then
+		printf 'missing|user-local gh not installed\n'
+	else
+		printf 'check|user-local gh is unverified or shadowed\n'
+	fi
+}
+
 _comp_probe_lazy_cli() {
 	local binary="$1" path='' ver='' rc=0 found=0 owned=0
 	if path="$(lazy_cli_command "$binary" 2>/dev/null)"; then

@@ -465,3 +465,20 @@ lazy_cli_is_dotfiles_owned() {
 	actual="$(sha256sum -- "$path")" || return 1
 	[[ "${actual%% *}" == "$expected" ]]
 }
+
+# Only the user-local override is eligible. APT owns /usr/bin/gh.
+_gh_local_state() {
+	local binary="$HOME/.local/bin/gh" receipt="$HOME/.local/share/vendor-upgrades/gh.json"
+	local version owner hash
+	[[ -f "$binary" && -x "$binary" && -O "$binary" && -f "$receipt" && -O "$receipt" &&
+		"$(command -v gh)" == "$binary" && "$(readlink -f "$binary")" == "$binary" &&
+		"$(readlink -f "$receipt")" == "$receipt" ]] || return 1
+	version="$(jq -er 'select(.tool=="gh" and .source==("https://github.com/cli/cli/releases/tag/v"+.version)) | .version' "$receipt")" || return 1
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	owner="$(jq -er '.owner' "$receipt")" || return 1
+	[[ "$owner" == dotfiles || "$owner" == 'manual upstream release; not updated by Dotfiles' ]] || return 1
+	hash="$(sha256sum <"$binary")" || return 1
+	[[ "${hash%% *}" == "$(jq -er '.binary_sha256' "$receipt")" ]] || return 1
+	tool_reports_version "$version" "$binary" --version || return 1
+	printf '%s|%s\n' "$version" "$owner"
+}
