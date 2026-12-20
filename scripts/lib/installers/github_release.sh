@@ -71,3 +71,88 @@ _install_lazy_from_github() {
 
 install_lazygit_from_github() { _install_lazy_from_github lazygit linux; }
 install_lazydocker_from_github() { _install_lazy_from_github lazydocker Linux; }
+
+_gh_fresh_target() {
+	local path active
+	for path in "$HOME/.local/bin/gh" "$HOME/.local/share/vendor-upgrades/gh.json"; do
+		[[ ! -e "$path" && ! -L "$path" && "$(readlink -m -- "$path")" == "$path" ]] || return 1
+	done
+	active="$(command -v gh || true)"
+	[[ -z "$active" || "$active" == /usr/bin/gh || "$active" == /bin/gh ]]
+}
+
+_gh_publish() (
+	local state="$1" version="$2" binary="$HOME/.local/bin/gh" dir="$HOME/.local/share/vendor-upgrades"
+	local arch asset digest tmp hash metadata backup previous='{}'
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	umask 077
+	arch="$(_linux_github_arch_suffix)" || return 1
+	[[ "$arch" != x86_64 ]] || arch=amd64
+	asset="gh_${version}_linux_${arch}.tar.gz"
+	digest="$(github_release_asset_sha256 cli/cli "$asset" "v$version")" || return 1
+	[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+	if [[ "$state" == fresh ]]; then
+		_gh_fresh_target || return 1
+		mkdir -p -- "${binary%/*}" "$dir" || return 1
+	fi
+	tmp="$(mktemp -d "${binary%/*}/.gh-stage.XXXXXX")" || return 1
+	trap 'rm -rf -- "$tmp"' EXIT
+	github_curl -fsSL --proto '=https' --connect-timeout 10 --max-time 180 -o "$tmp/release" \
+		"https://github.com/cli/cli/releases/download/v$version/$asset" || return 1
+	hash="$(sha256sum <"$tmp/release")" || return 1
+	[[ "${hash%% *}" == "$digest" ]] || return 1
+	tar -xOzf "$tmp/release" -- "${asset%.tar.gz}/bin/gh" >"$tmp/gh" || return 1
+	chmod 0755 "$tmp/gh" || return 1
+	tool_reports_version "$version" "$tmp/gh" --version || return 1
+	hash="$(sha256sum <"$tmp/gh")" || return 1
+
+	# Serialize publication and recheck ownership after the download.
+	exec 9<"$dir" || return 1
+	flock -n 9 || return 1
+	if [[ "$state" == fresh ]]; then
+		_gh_fresh_target || return 1
+	else
+		[[ "$(_gh_local_state)" == "$state" ]] || return 1
+		previous="$(<"$dir/gh.json")" || return 1
+		backup="$(mktemp -d "$dir/gh-backup.XXXXXX")" || return 1
+		cp -p -- "$binary" "$dir/gh.json" "$backup/" || return 1
+		log_ok "GitHub CLI rollback files saved in $backup"
+	fi
+	metadata="$(jq -e --arg version "$version" --arg asset "$asset" --arg digest "$digest" --arg hash "${hash%% *}" '
+		. + {tool:"gh",owner:"dotfiles",version:$version,asset:$asset,asset_sha256:$digest,
+			binary_sha256:$hash,installed_at:(now|todate),source:("https://github.com/cli/cli/releases/tag/v"+$version)}
+	' <<<"$previous")" || return 1
+	activate_managed_install "$tmp/gh" "$binary" '' "$dir/gh.json" '' "$metadata" 0600
+)
+
+install_github_cli() {
+	local state version installed
+	if [[ "${DOTFILES_MANAGE_GH:-1}" != 1 ]]; then
+		log_skip "GitHub CLI management disabled by DOTFILES_MANAGE_GH"
+		return 0
+	fi
+	if _gh_fresh_target; then
+		state=fresh
+	elif state="$(_gh_local_state)"; then
+		installed="${state%%|*}"
+		skip_unless_forced "GitHub CLI $installed already installed" && return 0
+	else
+		log_warn "GitHub CLI path or receipt is unverified or shadowed. Preserving existing files."
+		return 1
+	fi
+	version="$(github_latest_release_version cli/cli)" || return 1
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+	if [[ -n "${installed:-}" && "$(printf '%s\n' "$version" "$installed" | sort -V | tail -1)" != "$version" ]]; then
+		log_warn "Refusing to downgrade GitHub CLI $installed to $version"
+		return 1
+	fi
+	log_step "Install GitHub CLI $version"
+	_gh_publish "$state" "$version" || {
+		log_warn "GitHub CLI verification or activation failed"
+		return 1
+	}
+	if [[ "$state" == fresh && "$(command -v gh)" != "$HOME/.local/bin/gh" ]]; then
+		export PATH="$HOME/.local/bin:$PATH"
+	fi
+	log_ok "GitHub CLI $version installed in ~/.local/bin"
+}

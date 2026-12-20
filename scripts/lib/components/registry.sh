@@ -174,6 +174,14 @@ comp_define portainer \
 	--order 10 \
 	--desc $'Deploys the Portainer CE container (web UI for Docker).\nThe container is stopped by default; start it with dpot.'
 
+comp_define github_cli \
+	--label 'GitHub CLI (gh)' \
+	--plan 'GitHub CLI' \
+	--detail 'latest verified release in ~/.local/bin' \
+	--depends 'system_packages' \
+	--order 6 \
+	--desc $'Installs the verified Linux release of gh in ~/.local/bin.\nKeeps the APT copy and backs up verified local installs before replacement.'
+
 comp_define lazygit \
 	--label 'lazygit (git TUI)' \
 	--plan 'lazygit' \
