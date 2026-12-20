@@ -1,4 +1,7 @@
 # shellcheck shell=bash
+# shellcheck source=scripts/lib/node_lts.sh
+source "${BASH_SOURCE[0]%/*}/../node_lts.sh"
+
 # --- Node.js (nvm) — opt-in ---
 _nvm_default_version() {
 	local version
@@ -19,29 +22,44 @@ node_installed_version() {
 node_lts_version() {
 	_load_nvm
 	if command -v nvm >/dev/null 2>&1; then
-		nvm version-remote --lts 2>/dev/null | tr -d 'v' || echo "—"
+		# A remote lookup writes alias/lts and .lts-status, even during --dry-run.
+		local probe version
+		probe="$(mktemp -d)" || {
+			echo "—"; return
+		}
+		version="$(NVM_DIR="$probe" nvm version-remote --lts 2>/dev/null)" || version="—"
+		rm -rf -- "$probe"
+		echo "${version#v}"
 	else
 		echo "—"
 	fi
 }
 
 check_node() {
-	_version_check_row "Node.js (nvm)" "$(node_installed_version)" "$(node_lts_version)"
+	local installed available
+	installed="$(node_installed_version)"
+	available="$(node_lts_version)"
+	if _nvm_moving_default && ! _nvm_default_version >/dev/null; then
+		printf 'Node.js (nvm)|%s|%s|%s\n' "$installed" "$available" "$UPDATE_CHECK_REFRESH_REQUIRED"
+		return 1
+	fi
+	_version_check_row "Node.js (nvm)" "$installed" "$available"
 }
 
 upgrade_node() {
 	local before after
 	_load_nvm
-	if ! before="$(_nvm_default_version)"; then
+	if ! before="$(_nvm_default_version)" && ! _nvm_moving_default; then
 		log_skip "No installed nvm default; skipping the Node.js upgrade"
 		upgrade_result_set skipped
 		return 0
 	fi
-	_run_quiet_command 'nvm install --lts' nvm install --lts || return $?
-	_run_quiet_command 'nvm alias default' nvm alias --no-colors default 'lts/*' || return $?
+	_nvm_install_lts || return $?
 	after="$(node_installed_version)" || return $?
 	log_ok "Node.js on the LTS default ($after)"
-	if [[ "$before" != "$after" ]]; then
+	if [[ -z "$before" ]]; then
+		upgrade_result_set recovered
+	elif [[ "$before" != "$after" ]]; then
 		upgrade_result_set updated
 	else
 		upgrade_result_set checked-no-change
@@ -68,7 +86,13 @@ npm_available_version() {
 }
 
 check_npm() {
-	_version_check_row "npm" "$(npm_installed_version)" "$(npm_available_version)"
+	local installed
+	installed="$(npm_installed_version)"
+	if [[ "$installed" == "$NOT_INSTALLED" ]] && _nvm_moving_default; then
+		printf 'npm|%s|—|%s\n' "$installed" "$UPDATE_CHECK_REFRESH_REQUIRED"
+		return 1
+	fi
+	_version_check_row "npm" "$installed" "$(npm_available_version)"
 }
 
 npm_version_token_is_safe() {

@@ -397,8 +397,8 @@ test_the_apt_index_is_refreshed_once_per_run() (
 test_update_step_registry_has_stable_complete_pairs() (
 	local expected=(
 		'apt packages' 'Graphify CLI' 'Boost CLI' Kubeconform TFLint zizmor
-		Vale yt-dlp Trivy Infracost 'Terraform MCP server' 'Chrome headless shell' markdownlint-cli2 CSpell 'Mermaid CLI' 'Playwright CLI' 'Cursor CLI' 'Codex CLI'
-		'Claude CLI' 'Antigravity CLI' lazygit lazydocker 'Node.js (nvm)' npm
+		Vale yt-dlp Trivy Infracost 'Terraform MCP server' 'Chrome headless shell' 'Node.js (nvm)' npm markdownlint-cli2 CSpell 'Mermaid CLI' 'Playwright CLI' 'Cursor CLI' 'Codex CLI'
+		'Claude CLI' 'Antigravity CLI' lazygit lazydocker
 		'Go (asdf)' 'Ubuntu Sans Mono fonts' Obsidian 'shared repo' 'dotfiles repo'
 	)
 	update_step_registry_validate || return 1

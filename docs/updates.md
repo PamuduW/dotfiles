@@ -47,24 +47,31 @@ stops is the one reported.
 The update report separates installed, available, and action. Remote checks run
 through bounded helpers so one stalled tool does not freeze the full report.
 Managed update modules cover apt, Graphify, Boost, Kubeconform, TFLint, zizmor, Vale, yt-dlp, Trivy, Infracost,
-Chrome headless shell,
+Chrome headless shell, Node.js, npm,
 markdownlint-cli2, CSpell, Mermaid CLI, Playwright CLI, Cursor, Codex, Claude, Antigravity,
-lazygit, lazydocker, Node.js, npm, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
+lazygit, lazydocker, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
 
-The runtime updates require an installed nvm default for Node, an active
-nvm-managed npm executable, or an installed Go version selected in the user's
-asdf configuration. The font update requires an existing Ubuntu Sans Mono
-installation with a version stamp. Select the corresponding install component
-to add one. These checks report unknown freshness when either version cannot
-be compared.
+Node and npm run before the npm CLI tools. Normal setup keeps an existing
+Node 24 or newer. Updates require an installed nvm default or the legacy
+`lts/*` default with a recoverable installed LTS. An unselected runtime
+stays unselected. Only nvm-managed npm is upgraded.
 
-Fresh Node installation and updates both select the newest LTS through nvm
-and use the moving `lts/*` default. Normal setup preserves an existing Node
-24 or newer rather than taking ownership of an external installation. The
-managed update still requires an installed nvm default. An acceptable version
-during setup does not establish that the latest LTS is already installed.
-The NVM bootstrap uses the reviewed 0.41.0 installer. Existing NVM directories
-are preserved. Updating Node does not update NVM itself.
+The version check uses a disposable nvm directory because looking up the
+latest LTS rewrites nvm's local aliases. During an approved update, Dotfiles
+pins a working legacy default before the download. If `lts/*` already points
+to a missing release, it asks nvm for the latest installed LTS. Fresh installs
+and updates verify Node, npm and npx before pinning the exact version as
+the default. The next update still checks for a newer LTS. A failed upgrade
+is reported and the previous installed version is reactivated when available.
+
+If nvm cannot identify an installed LTS, run `nvm install --lts` and retry
+the update. Open a fresh terminal after updating to load the pinned version.
+The bootstrap installs nvm 0.41.0 when missing. Updating Node leaves nvm itself
+unchanged.
+
+Go requires an installed version selected in the user's asdf configuration.
+The font update requires an existing Ubuntu Sans Mono installation with a
+version stamp. Select the corresponding install component to add one.
 
 Ownership checks prevent Dotfiles from replacing tools it cannot prove it
 owns. Graphify updates only when `uv tool list` attributes it to `graphifyy`.
