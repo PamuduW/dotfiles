@@ -247,6 +247,14 @@ stow_dotfiles() (
 ensure_bash_profile_sources_bashrc() {
 	local bash_profile="$HOME/.bash_profile"
 
+	# A new ~/.bash_profile would stop bash reading ~/.profile, and with it
+	# the PATH entries ~/.profile adds for non-interactive login shells.
+	if [[ ! -e "$bash_profile" && ! -e "$HOME/.bash_login" ]] &&
+		grep -Fq '.bashrc' "$HOME/.profile" 2>/dev/null; then
+		log_skip "$HOME/.profile already sources $HOME/.bashrc"
+		return 0
+	fi
+
 	touch "$bash_profile" || return 1
 
 	# shellcheck disable=SC2016  # Search for and write literal shell source lines.
