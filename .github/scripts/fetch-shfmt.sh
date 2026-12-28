@@ -16,7 +16,19 @@ cleanup() {
 	rmdir -- "$metadata_dir"
 }
 trap cleanup EXIT
-if http_status="$(curl --silent --show-error --fail --location --retry 2 \
+metadata_curl=(curl)
+if [[ -n "${GITHUB_TOKEN:-}" ]]; then
+	# Use the shared credential transport for the API request only.
+	# shellcheck source=scripts/lib/github_token.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/lib/github_token.sh"
+	github_token_is_valid "$GITHUB_TOKEN" || {
+		echo 'Invalid GitHub token format' >&2
+		exit 1
+	}
+	metadata_curl=(github_token_curl "$GITHUB_TOKEN")
+	unset GITHUB_TOKEN
+fi
+if http_status="$("${metadata_curl[@]}" --silent --show-error --fail --location --retry 2 \
 	--dump-header "$metadata_dir/headers" --output "$metadata_dir/release.json" \
 	--write-out '%{http_code}' https://api.github.com/repos/mvdan/sh/releases/latest)"; then
 	release="$(cat "$metadata_dir/release.json")"
