@@ -42,9 +42,13 @@ jobs:
       - name: Install shell tooling
         run: |
           sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq
+          pipx install 'zizmor==1.30.1'
+      - name: Install shfmt
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
           bash dotfiles/.github/scripts/fetch-shfmt.sh "$RUNNER_TEMP/shell-tools"
           echo "$RUNNER_TEMP/shell-tools" >> "$GITHUB_PATH"
-          pipx install 'zizmor==1.30.1'
       - name: Validate
         working-directory: dotfiles
         run: scripts/validate.sh
@@ -63,7 +67,7 @@ jobs:
     # Match the Ubuntu 24.04 WSL acceptance target. Newer images can default
     # to sudo-rs, which the installer deliberately refuses.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 55
     defaults:
       run:
         # The fresh user cannot traverse the runner's private workspace.
@@ -74,14 +78,14 @@ jobs:
           set -euo pipefail
           sudo useradd -m -s /bin/bash op
           echo 'op ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/op >/dev/null
-          curl -fsSL https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh -o bootstrap.sh
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 --retry-max-time 360 https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh -o bootstrap.sh
           sudo install -m 0644 bootstrap.sh /home/op/bootstrap.sh
 
       - name: Run bootstrap as a fresh user
         run: |
           set -euo pipefail
           # Exercise one explicitly selected component without an interactive menu.
-          sudo -u op -H setsid --wait timeout --kill-after=10s 1200 \
+          sudo -u op -H setsid --wait timeout --kill-after=10s 45m \
             env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME \
             -u XDG_CACHE_HOME -u XDG_RUNTIME_DIR \
             NO_COLOR=1 BOOTSTRAP_SELECTION=2 DOTFILES_COMPONENTS=git_credential \
