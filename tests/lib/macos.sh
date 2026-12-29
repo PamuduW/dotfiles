@@ -60,7 +60,7 @@ case "$1 $2" in
 *) echo "unexpected: $*" >&2; exit 91 ;;
 esac
 SH
-	for tool in bash git python3 flock; do ln -s -- "$(command -v "$tool")" "$MAC/brew/bin/$tool"; done
+	for tool in bash git python3 flock stow; do ln -s -- "$(command -v "$tool")" "$MAC/brew/bin/$tool"; done
 	ln -sf -- "$REAL_GIT" "$MAC/brew/bin/git"
 	printf '#!/bin/sh\necho gnu\n' >"$MAC/brew/opt/coreutils/libexec/gnubin/fixture-gnu"
 	chmod +x -- "$MAC"/bin/* "$MAC/brew/bin/brew" "$MAC/brew/opt/coreutils/libexec/gnubin/fixture-gnu"
@@ -69,7 +69,8 @@ SH
 # on_mac [NAME=value...] command...: the inherited PATH has no Homebrew.
 on_mac() {
 	env -u WSL_DISTRO_NAME -u WSL_INTEROP -u DOTFILES_SHARED_LIB -u DOTFILES_SHARED_ROOT \
-		-u NVM_DIR -u ASDF_DIR -u ASDF_DATA_DIR \
+		-u NVM_DIR -u ASDF_DIR -u ASDF_DATA_DIR -u GITHUB_TOKEN -u GITHUB_MCP_TOKEN -u GITLAB_MCP_READ_TOKEN \
+		-u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME OSTYPE=darwin25 \
 		PATH="$MAC/bin:/usr/bin:/bin" HOME="$MAC/home" NO_COLOR=1 HOMEBREW_PREFIX="$MAC/brew" \
 		DOTFILES_SHARED_DIR="$DOTFILES_SHARED_ROOT" GIT_CONFIG_NOSYSTEM=1 "$@"
 }

@@ -439,10 +439,11 @@ comp_define obsidian \
 comp_define dotfiles \
 	--label 'Apply dotfiles (stow)' \
 	--plan 'Dotfiles' \
+	--platforms 'wsl linux macos' \
 	--detail 'stow bash, bin, readline' \
 	--depends 'system_packages' \
 	--order 19 \
-	--desc $'Uses GNU Stow to link bash, bin, and readline configuration into $HOME.\nBacks up an existing .bashrc, .bash_aliases, and .inputrc first.'
+	--desc $'Uses GNU Stow to link bash, bin, and readline configuration into $HOME.\nBacks up an existing .bashrc, .bash_aliases, and .inputrc first.\nYour login shell stays as it is; on a Mac these files apply inside Homebrew Bash.'
 
 comp_define wsl_conf \
 	--label 'WSL config (systemd, appendWindowsPath)' \

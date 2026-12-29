@@ -30,17 +30,41 @@ export TRIVY_SKIP_VERSION_CHECK=true
 export INFRACOST_CLI_PLUGIN_AUTO_UPDATE=false
 export INFRACOST_CLI_CLAUDE_PATH=/nonexistent/claude
 
+# Put a directory first on PATH, once, however often this file is read.
+__dotfiles_path_first() {
+	local path=":$PATH:"
+	while [[ "$path" == *":$1:"* ]]; do path=${path/":$1:"/:}; done
+	path="$1$path"
+	export PATH="${path%:}"
+}
+
+# macOS starts every shell without Homebrew. Above the guard, so a login shell
+# that an agent or editor starts without a terminal finds the tools too.
+if [[ "$OSTYPE" == darwin* ]]; then
+	export HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-/opt/homebrew}"
+	for _dotfiles_dir in "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/bin" "$HOME/bin" "$HOME/.local/bin"; do
+		[ -d "$_dotfiles_dir" ] && __dotfiles_path_first "$_dotfiles_dir"
+	done
+	unset _dotfiles_dir
+fi
+
 # If not running interactively, don't do anything (avoid breaking scripts)
 case "$-" in
 *i*) ;;
 *) return ;;
 esac
 
+# The rest needs a newer Bash than the 3.2 in /bin on a Mac.
+if ((BASH_VERSINFO[0] < 5)); then
+	printf 'The Dotfiles shell setup needs Bash 5. Run: exec %s/bin/bash -l\n' "${HOMEBREW_PREFIX:-/usr}" >&2
+	return
+fi
+
 # Ensure ~/bin is on PATH (for stowed commands like ~/bin/ex)
-[ -d "$HOME/bin" ] && export PATH="$HOME/bin:$PATH"
+[ -d "$HOME/bin" ] && __dotfiles_path_first "$HOME/bin"
 
 # Ensure ~/.local/bin is on PATH (for Cursor Agent and other user installs)
-[ -d "$HOME/.local/bin" ] && export PATH="$HOME/.local/bin:$PATH"
+[ -d "$HOME/.local/bin" ] && __dotfiles_path_first "$HOME/.local/bin"
 
 # Use Windows browser opener from WSL-aware tools when available
 if command -v wslview >/dev/null 2>&1; then
@@ -50,6 +74,8 @@ fi
 # Optional: bash-completion (if available)
 if [ -r /etc/bash_completion ]; then
 	. /etc/bash_completion
+elif [ -r "${HOMEBREW_PREFIX:-}/etc/profile.d/bash_completion.sh" ]; then
+	. "${HOMEBREW_PREFIX:-}/etc/profile.d/bash_completion.sh"
 fi
 
 # Initialize zoxide (smart directory jumping) if installed
@@ -212,7 +238,8 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
 
 # --- asdf (version manager) ---
-export PATH="$HOME/.asdf/bin:$HOME/.asdf/shims:$PATH"
+__dotfiles_path_first "$HOME/.asdf/shims"
+__dotfiles_path_first "$HOME/.asdf/bin"
 
 # --- Agentbot MCP credentials ---
 # Agentbot resolves the saved GitLab token per call. Preserve explicit overrides.
@@ -229,10 +256,13 @@ export PATH="$HOME/.asdf/bin:$HOME/.asdf/shims:$PATH"
 # `agentbot mcp status` reports the reference as missing rather than a shell
 # silently exporting whatever a tampered file contained.
 __dotfiles_export_agentbot_token() {
-	local file="$1" key="$2" name="$3" line
+	local file="$1" key="$2" name="$3" line mode
 	[ -f "$file" ] && [ ! -L "$file" ] || return 0
-	[ "$(stat -c %a -- "$file" 2>/dev/null)" = 600 ] || return 0
-	[ "$(stat -c %a -- "$(dirname -- "$file")" 2>/dev/null)" = 700 ] || return 0
+	# Apple's stat has no -c, and its answer starts with the special bits.
+	mode="$(stat -c %a -- "$file" 2>/dev/null || stat -f %Mp%Lp -- "$file" 2>/dev/null)"
+	[ "${mode#0}" = 600 ] || return 0
+	mode="$(stat -c %a -- "${file%/*}" 2>/dev/null || stat -f %Mp%Lp -- "${file%/*}" 2>/dev/null)"
+	[ "${mode#0}" = 700 ] || return 0
 	IFS= read -r line <"$file" || return 0
 	case "$line" in
 	"$key"=?*) export "$name=${line#"$key"=}" ;;

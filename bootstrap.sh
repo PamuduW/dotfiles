@@ -841,14 +841,11 @@ agentbot_health_check() {
 # half the new commands are missing.
 start_new_shell() {
 	((WANT_DOTFILES == 1)) || return 0
-	# Dotfiles does not link its shell files on a Mac yet, so a new shell would
-	# find nothing the old one does not.
-	if is_macos; then
-		msg "  Your shell files were not changed. Add $HOME/.local/bin to PATH in them to use the installed tools."
-		return 0
-	fi
+	# On a Mac plain "bash" can be Apple's 3.2; prepare_macos put Homebrew's first.
+	local shell=bash
+	if is_macos; then shell="$(command -v bash)"; fi
 	if ! interactive; then
-		msg '  Run "exec bash -l" in a terminal to pick up the new environment.'
+		msg "  Run \"exec $shell -l\" in a terminal to pick up the new environment."
 		return 0
 	fi
 	msg ''
@@ -856,7 +853,7 @@ start_new_shell() {
 	msg '  Type "exit" to return to the shell you started from.'
 	# stdin is the curl pipe under the documented one-liner, so the new shell
 	# reads the terminal directly or it would see EOF and exit immediately.
-	exec bash -l </dev/tty
+	exec "$shell" -l </dev/tty
 }
 
 main() {

@@ -33,10 +33,20 @@ alias duh='du -sh *'
 # ------------------------------------
 # Quick system info
 # ------------------------------------
-alias ports='ss -tulpen'      # show listening/tcp/udp with details
-alias mem='free -h'           # memory usage human-readable
+if [[ "$OSTYPE" == darwin* ]]; then
+	alias ports='lsof -nP -iTCP -sTCP:LISTEN' # show listening TCP ports
+	alias mem='memory_pressure -Q'            # free memory percentage
+	alias ipinfo='ifconfig'                   # IP configuration
+else
+	alias ports='ss -tulpen' # show listening/tcp/udp with details
+	alias mem='free -h'      # memory usage human-readable
+	alias ipinfo='ip a'      # IP configuration
+	alias aptup='sudo apt update && sudo apt upgrade -y'
+	alias aptclean='sudo apt autoremove -y && sudo apt autoclean'
+	# Remove Windows metadata stream sidecar files.
+	alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete'
+fi
 alias cpu='top'               # CPU usage (interactive)
-alias ipinfo='ip a'           # IP configuration
 alias myip='curl ifconfig.me' # external IP
 
 # ------------------------------------
@@ -133,12 +143,6 @@ shfmt_format() {
 alias shfmt-format='shfmt_format'
 
 # ------------------------------------
-# System maintenance
-# ------------------------------------
-alias aptup='sudo apt update && sudo apt upgrade -y'
-alias aptclean='sudo apt autoremove -y && sudo apt autoclean'
-
-# ------------------------------------
 # System/CLI updates — see also: dotfiles update | dotfiles fu
 # ------------------------------------
 alias update-cursor='agent update'
@@ -227,8 +231,6 @@ task-shell() {
 		tmux attach-session -t "$target"
 	fi
 }
-
-alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete' # remove Windows metadata stream sidecar files
 
 # ------------------------------------
 # Safety wrappers

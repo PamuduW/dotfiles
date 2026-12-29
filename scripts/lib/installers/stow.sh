@@ -245,7 +245,7 @@ stow_dotfiles() (
 )
 
 ensure_bash_profile_sources_bashrc() {
-	local bash_profile="$HOME/.bash_profile"
+	local bash_profile="$HOME/.bash_profile" hidden
 
 	# A new ~/.bash_profile would stop bash reading ~/.profile, and with it
 	# the PATH entries ~/.profile adds for non-interactive login shells.
@@ -255,6 +255,16 @@ ensure_bash_profile_sources_bashrc() {
 		return 0
 	fi
 
+	# Bash reads only the first of these, so a new file has to load the one it
+	# would otherwise hide.
+	if [[ ! -e "$bash_profile" ]]; then
+		for hidden in .bash_login .profile; do
+			[[ -e "$HOME/$hidden" ]] || continue
+			# shellcheck disable=SC2016  # Write a portable literal for the target shell.
+			printf '. "$HOME/%s"\n' "$hidden" >"$bash_profile" || return 1
+			break
+		done
+	fi
 	touch "$bash_profile" || return 1
 
 	# shellcheck disable=SC2016  # Search for and write literal shell source lines.

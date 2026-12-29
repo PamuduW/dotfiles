@@ -2,8 +2,15 @@
 set -euo pipefail
 
 script="$(readlink -f -- "${BASH_SOURCE[0]}")"
-if [[ ! -x /usr/bin/python3 ]]; then
-	printf 'ai-brief requires Python 3. Install the Python component from dotfiles menu.\n' >&2
+python=/usr/bin/python3
+hint='Install the Python component from dotfiles menu.'
+if [[ "$OSTYPE" == darwin* ]]; then
+	# Apple's python3 can be a stub that only offers to install developer tools.
+	python="${HOMEBREW_PREFIX:-/opt/homebrew}/bin/python3"
+	hint='Run: brew install python3'
+fi
+if [[ ! -x "$python" ]]; then
+	printf 'ai-brief requires Python 3. %s\n' "$hint" >&2
 	exit 2
 fi
-exec /usr/bin/python3 -I "${script%/bin/bin/ai-brief}/scripts/ai_brief.py" "$@"
+exec "$python" -I "${script%/bin/bin/ai-brief}/scripts/ai_brief.py" "$@"

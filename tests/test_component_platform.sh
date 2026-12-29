@@ -17,7 +17,7 @@ test_harness_report_init
 source "$TEST_DIR/lib/macos.sh"
 source "$ROOT/scripts/lib/components/registry.sh"
 
-MAC_COMPONENTS='git_identity system_packages boost_cli lazygit kubeconform tflint zizmor vale yt_dlp trivy infracost'
+MAC_COMPONENTS='git_identity system_packages boost_cli lazygit kubeconform tflint zizmor vale yt_dlp trivy infracost dotfiles'
 
 # on <platform>: reload the registry as that system would.
 on() {
@@ -68,7 +68,7 @@ test_each_system_gets_its_components() (
 	on linux
 	[[ "${COMP_KEYS[*]}" == "${wsl/wsl_conf /}" && "${COMP_INSTALL_ORDER[*]}" == "${order/wsl_conf /}" ]] || return 1
 	on macos
-	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 11 && "${#COMP_INSTALL_ORDER[@]}" -eq 11 ]] || return 1
+	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 12 && "${#COMP_INSTALL_ORDER[@]}" -eq 12 ]] || return 1
 	[[ "${COMP_LABELS[10]}" == Infracost* ]] || return 1
 	[[ "${COMP_UNAVAILABLE[lazydocker]}" == 'not available on macOS' ]] || return 1
 	comp_registry_init
@@ -134,9 +134,9 @@ test_status_never_runs_an_excluded_probe() (
 		printf "%s\n" "${rows[@]}"
 		status_print_suggestions rows || true
 	')" || return 1
-	[[ ! -e "$MAC/home/excluded" && "$(<"$MAC/home/sent")" == git_identity ]] || return 1
-	[[ "$(grep -c '|' <<<"$output")" -eq 11 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
-	[[ "$output" != *'dotfiles restow'* ]] && untouched
+	[[ ! -e "$MAC/home/excluded" && "$(sort "$MAC/home/sent")" == $'dotfiles\ngit_identity' ]] || return 1
+	[[ "$(grep -c '|' <<<"$output")" -eq 12 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
+	untouched
 )
 
 test_doctor_runs_from_the_command() (
@@ -235,18 +235,19 @@ test_full_update_selects_only_what_a_mac_has() (
 	output="$(in_mac_cli full-update '
 		comp_probe() { echo "installed|x"; }
 		full_update_select_applied_components
-		for key in "${!COMP_ON[@]}"; do ! is_on "$key" || echo "ON $key"; done
+		for key in "${!COMP_ON[@]}"; do ! is_on "$key" || echo "ON $key"; done | sort
 	')" || return 1
-	[[ "$output" == 'ON system_packages' ]] && untouched
+	[[ "$output" == $'ON dotfiles\nON system_packages' ]] && untouched
 )
 
 test_restow_is_refused_from_both_places() (
 	make_mac restow
 	local output
+	printf '#!/bin/sh\necho FreeBSD\n' >"$MAC/bin/uname"
 	! output="$(on_mac "$ROOT/bin/bin/dotfiles" restow 2>&1)" || return 1
-	[[ "$output" == *'links are not available on macOS'* ]] || return 1
+	[[ "$output" == *'links are not available on this system'* ]] || return 1
 	output="$(in_mac 'ui_pause() { :; }; run_restow_flow() { echo RAN; }; _main_menu_dispatch restow || echo "RC $?"')" || return 1
-	[[ "$output" == *'links are not available on macOS'*'RC 1'* && "$output" != *RAN* ]] && home_is_empty && untouched
+	[[ "$output" == *'links are not available on this system'*'RC 1'* && "$output" != *RAN* ]] && home_is_empty && untouched
 )
 
 # ~/.local/bin is not on a Mac's PATH yet.
@@ -323,7 +324,7 @@ check 'an update touches only listed, unpinned packages' test_update_touches_onl
 check 'a Mac update and dry run need no APT or sudo' test_update_runs_end_to_end_without_apt_or_sudo
 check 'a failed index refresh stops the upgrade' test_a_failed_refresh_stops_the_upgrade
 check 'full update selects only what a Mac has' test_full_update_selects_only_what_a_mac_has
-check 'restow is refused on a Mac from the command and the menu' test_restow_is_refused_from_both_places
+check 'restow is refused on an unknown system from the command and the menu' test_restow_is_refused_from_both_places
 check 'a tool that is not on PATH is not installed again' test_a_tool_off_path_is_not_installed_again
 check 'release tools install the verified Mac build and keep the old one' test_release_tools_install_the_mac_build
 check 'the Mac package list loads and has no Linux names' test_the_mac_package_list_is_usable

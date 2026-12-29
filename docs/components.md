@@ -25,9 +25,12 @@ unavailable goes with it. Menus, plans, probes, installs and updates walk what i
 left, so none of them decides availability for itself. `wsl_conf` is WSL only.
 
 On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
-`lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy` and
-`infracost`. The GitHub CLI comes with `system_packages` there. The shell files are
-not linked yet, so `~/.local/bin` has to be added to `PATH` by hand.
+`lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
+`infracost` and `dotfiles`. The GitHub CLI comes with `system_packages` there.
+The shell files apply in Homebrew's Bash; see
+[macOS installation](installation.md#macos-in-progress). `clip` and `ex` use the
+Mac clipboard and Finder, and the offline labs refuse to open because they need
+Linux namespaces.
 
 Setup selects all components except Git identity, including Playwright CLI
 and the Terraform MCP server. The same default applies to unattended setup.

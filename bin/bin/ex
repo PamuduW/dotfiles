@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
+# Open a folder or file in Windows Explorer, or in the Finder on a Mac.
+[[ "$OSTYPE" != darwin* ]] || exec open "${1:-.}"
 # Full path so this works even with appendWindowsPath=true in /etc/wsl.conf
 /mnt/c/Windows/explorer.exe "${1:-.}"

@@ -150,7 +150,7 @@ jobs:
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '10 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          grep -q '11 component(s) look good' "$RUNNER_TEMP/components-2.log"
           if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log"; then
             echo 'The second install was not a no-op.'
             exit 1
@@ -164,3 +164,39 @@ jobs:
           grep -Eq '^ *Homebrew .*(updated|checked)' "$RUNNER_TEMP/update.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
           on_mac bin/bin/dotfiles status
+
+      # From the environment a new window starts with: no Homebrew, no GNU tools.
+      - name: The linked shell files work in Homebrew's Bash
+        run: |
+          home="$RUNNER_TEMP/dotfiles-home"
+          fresh() { env -i HOME="$home" TERM=dumb PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@" </dev/null; }
+          mkdir -p "$home/.config/agentbot"
+          echo 'GITHUB_TOKEN=fixture' >"$home/.config/agentbot/github.env"
+          chmod 700 "$home/.config/agentbot"
+          chmod 600 "$home/.config/agentbot/github.env"
+          cat >"$RUNNER_TEMP/shell-check.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          check git "$(type -P git)" "$HOME/bin/git"
+          check bash "$(type -P bash)" /opt/homebrew/bin/bash
+          check lazygit "$(type -P lazygit)" "$HOME/.local/bin/lazygit"
+          check 'no repeated PATH entry' "$(tr : '\n' <<<"$PATH" | sort | uniq -d)" ''
+          check token "${GITHUB_MCP_TOKEN:-}" fixture
+          check completion "${BASH_COMPLETION_VERSINFO:+loaded}" loaded
+          check ports "$(alias ports)" "alias ports='lsof -nP -iTCP -sTCP:LISTEN'"
+          check wrapper "$(git -C "$HOME/dotfiles" rev-parse --abbrev-ref HEAD)" development
+          echo 'from clip' | clip
+          check clip "$(pbpaste)" 'from clip'
+          check ai-brief "$(cd "$HOME/dotfiles" && ai-brief handoff | grep -c 'Write a handoff')" 1
+          __dotfiles_prompt
+          check prompt "$([[ "$PS1" == *__dotfiles_git_text* ]] && echo yes)" yes
+          echo finished
+          BASH
+          fresh /opt/homebrew/bin/bash -lic "source '$RUNNER_TEMP/shell-check.sh'" 2>&1 | tee "$RUNNER_TEMP/shell.log"
+          grep -qx finished "$RUNNER_TEMP/shell.log"
+          if grep WRONG "$RUNNER_TEMP/shell.log"; then exit 1; fi
+          # As an agent or editor asks, without a terminal.
+          test "$(fresh /opt/homebrew/bin/bash -lc 'type -P lazygit')" = "$home/.local/bin/lazygit"
+          # The system Bash stops early, and the Git command moves to a newer one.
+          fresh /bin/bash -lic 'type __dotfiles_prompt' 2>&1 | tee "$RUNNER_TEMP/old.log" || true
+          grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"
+          fresh /bin/bash "$home/bin/git" --version

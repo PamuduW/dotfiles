@@ -238,6 +238,12 @@ _install_shell_notice() {
 		[[ "${INSTALL_COMPONENT_RESULT[dotfiles]:-}" == completed ]] || return 0
 	fi
 	echo ""
+	if comp_uses_homebrew; then
+		# The operator's shell may be zsh, where plain "bash" is Apple's 3.2.
+		echo "  Shell configuration changed. Run: exec $(command -v bash) -l"
+		echo "  New windows still start your login shell. docs/installation.md says how to start in Bash."
+		return 0
+	fi
 	echo "  Shell configuration changed. Run: exec bash -l"
 }
 

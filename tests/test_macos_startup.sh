@@ -188,8 +188,8 @@ test_bootstrap_runs_the_dotfiles_choices() (
 		output="$(mac_bootstrap BOOTSTRAP_SELECTION="$choice" bash "$ROOT/bootstrap.sh" </dev/null 2>&1)" || return 1
 		grep -Fxq 'dotfiles-install --install' "$MAC/calls.log" || return 1
 		grep -Fxq 'dotfiles-cli update --yes' "$MAC/calls.log" || return 1
-		# Nothing linked a shell file, so no new shell is offered.
-		[[ "$output" == *'shell files were not changed'* && "$output" != *'exec bash -l'* ]] || return 1
+		# Plain "bash" can be Apple's 3.2, so the new shell is named in full.
+		[[ "$output" == *"exec $MAC/brew/bin/bash -l"* ]] || return 1
 		[[ ! -s "$FORBIDDEN" ]] || return 1
 		grep -q '^agentbot-install' "$MAC/calls.log" && [[ "$choice" == 2 ]] && return 1
 	done
