@@ -100,14 +100,14 @@ _comp_install_github_cli() {
 }
 
 _comp_install_lazygit() {
-	if command -v lazygit >/dev/null 2>&1 && skip_unless_forced "lazygit already installed"; then
+	if lazy_cli_command lazygit >/dev/null 2>&1 && skip_unless_forced "lazygit already installed"; then
 		return 0
 	fi
 	install_lazygit_from_github
 }
 
 _comp_install_lazydocker() {
-	if command -v lazydocker >/dev/null 2>&1 && skip_unless_forced "lazydocker already installed"; then
+	if lazy_cli_command lazydocker >/dev/null 2>&1 && skip_unless_forced "lazydocker already installed"; then
 		return 0
 	fi
 	install_lazydocker_from_github

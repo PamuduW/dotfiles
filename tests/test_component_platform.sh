@@ -27,7 +27,7 @@ on() {
 }
 
 # in_mac <code> [NAME=value...]: run code in a Mac's installer process, with the
-# checkout update and the action log out of the way.
+# checkout update out of the way.
 in_mac() {
 	local code="$1"
 	shift
@@ -251,6 +251,17 @@ test_restow_is_refused_from_both_places() (
 	[[ "$output" == *'links are not available on macOS'*'RC 1'* && "$output" != *RAN* ]] && home_is_empty && untouched
 )
 
+# ~/.local/bin is not on a Mac's PATH yet.
+test_a_tool_off_path_is_not_installed_again() (
+	make_mac off-path
+	mkdir -p -- "$MAC/home/.local/bin"
+	printf '#!/bin/sh\n' >"$MAC/home/.local/bin/lazygit"
+	chmod +x "$MAC/home/.local/bin/lazygit"
+	local output
+	output="$(in_mac 'install_lazygit_from_github() { echo DOWNLOADED; }; _comp_install_lazygit')" || return 1
+	[[ "$output" == *'lazygit already installed'* && "$output" != *DOWNLOADED* ]] && untouched
+)
+
 # The real installer on a Mac's answers: right asset, verified before it replaces
 # anything.
 test_release_tools_install_the_mac_build() (
@@ -315,6 +326,7 @@ check 'a Mac update and dry run need no APT or sudo' test_update_runs_end_to_end
 check 'a failed index refresh stops the upgrade' test_a_failed_refresh_stops_the_upgrade
 check 'full update selects only what a Mac has' test_full_update_selects_only_what_a_mac_has
 check 'restow is refused on a Mac from the command and the menu' test_restow_is_refused_from_both_places
+check 'a tool that is not on PATH is not installed again' test_a_tool_off_path_is_not_installed_again
 check 'release tools install the verified Mac build and keep the old one' test_release_tools_install_the_mac_build
 check 'the Mac package list loads and has no Linux names' test_the_mac_package_list_is_usable
 

@@ -150,7 +150,11 @@ jobs:
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          test "$(grep -c 'Dotfiles managed' "$RUNNER_TEMP/components-2.log")" -eq 9
+          grep -q '10 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log"; then
+            echo 'The second install was not a no-op.'
+            exit 1
+          fi
           file -b "$home"/.local/bin/* | tee "$RUNNER_TEMP/files.log"
           test "$(grep -c 'arm64' "$RUNNER_TEMP/files.log")" -ge 9
           on_mac bin/bin/dotfiles update --dry-run
