@@ -41,7 +41,7 @@ jobs:
           path: dotfiles-shared
       - name: Install shell tooling
         run: |
-          sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq
+          sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq stow
           pipx install 'zizmor==1.30.1'
       - name: Install shfmt
         env:

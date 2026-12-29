@@ -187,7 +187,7 @@ jobs:
           echo 'from clip' | clip
           check clip "$(pbpaste)" 'from clip'
           check ai-brief "$(cd "$HOME/dotfiles" && ai-brief handoff | grep -c 'Write a handoff')" 1
-          __dotfiles_prompt
+          cd "$HOME/dotfiles" && __dotfiles_prompt
           check prompt "$([[ "$PS1" == *__dotfiles_git_text* ]] && echo yes)" yes
           echo finished
           BASH
