@@ -17,6 +17,18 @@ logic, Command lib, Package lib, and user documentation.
 | Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli`, `terraform_mcp` |
 | Desktop and shell | `ubuntu_sans_mono_fonts`, `obsidian`, `dotfiles`, `wsl_conf` |
 
+Each record also names the platforms its installer, probe and update work on:
+`wsl`, `linux` and `macos`. Left out, it means `wsl linux`, so a component
+reaches a Mac only when it is declared there. The registry is reduced to the
+current platform once, when it loads, and a component whose dependency is
+unavailable goes with it. Menus, plans, probes, installs and updates walk what is
+left, so none of them decides availability for itself. `wsl_conf` is WSL only.
+
+On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
+`lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy` and
+`infracost`. The GitHub CLI comes with `system_packages` there. The shell files are
+not linked yet, so `~/.local/bin` has to be added to `PATH` by hand.
+
 Setup selects all components except Git identity, including Playwright CLI
 and the Terraform MCP server. The same default applies to unattended setup.
 An explicit `DOTFILES_COMPONENTS` list replaces the defaults and the
@@ -182,7 +194,8 @@ succeeds with empty version output keeps the installed-label fallback.
 
 ## Package ownership
 
-`packages/packages.txt` is the canonical apt catalog. Tag groups separate core,
+`packages/packages.txt` is the canonical apt catalog, and
+`packages/packages-macos.txt` its Homebrew counterpart. Tag groups separate core,
 CLI, system, and Python packages. `packages/README.md` explains package policy.
 Do not add project-specific libraries to the default global catalog merely
 because one repository needs them.
@@ -200,6 +213,8 @@ A selection is closed over its dependencies, the same way the menu closes it:
 naming `portainer` enables `docker` too, and each addition is reported on
 standard error. Listing a dependency yourself is fine and changes nothing.
 Unknown keys are warned about and are not silently converted into components.
+A key this system does not support is named with the reason, the rest are
+installed, and the run ends as needing attention.
 
 ## Install versus update
 

@@ -59,7 +59,7 @@ install_fixture_release() {
 		done
 		cp -- "$TEST_HARNESS_ROOT/boost-linux-amd64.tar.gz" "$out"
 	}
-	boost_platform_arch() { printf 'amd64\n'; }
+	boost_platform() { printf 'linux-amd64\n'; }
 	boost_install_release v0.12.6 "$digest"
 }
 
@@ -160,7 +160,7 @@ test_latest_metadata_returns_matching_tag_and_asset_digest() (
 		printf '%s\n' '{"tag_name":"v0.12.7","assets":[{"name":"boost-linux-amd64.tar.gz","digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"name":"boost-linux-arm64.tar.gz","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}'
 	}
 
-	output="$(boost_latest_release_metadata amd64)" || return 1
+	output="$(boost_latest_release_metadata linux-amd64)" || return 1
 
 	[[ "$(sed -n '1p' <<<"$output")" == 'v0.12.7' ]] || return 1
 	[[ "$(sed -n '2p' <<<"$output")" == 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' ]]
@@ -242,7 +242,7 @@ test_failed_version_probe_preserves_installed_boost() (
 	local digest
 	digest="$(sha256sum "$TEST_HARNESS_ROOT/boost-linux-amd64.tar.gz" | awk '{print $1}')"
 	github_curl() { cp "$TEST_HARNESS_ROOT/boost-linux-amd64.tar.gz" "$3"; }
-	boost_platform_arch() { printf 'amd64\n'; }
+	boost_platform() { printf 'linux-amd64\n'; }
 	! boost_install_release v0.12.6 "$digest" >/dev/null 2>&1 || return 1
 	[[ "$("$HOME/.local/bin/boost" version)" == old-boost ]] || return 1
 	[[ "$(<"$HOME/.local/share/dotfiles/boost-cli.version")" == v0.12.5 ]]

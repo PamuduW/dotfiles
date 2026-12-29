@@ -274,7 +274,7 @@ test_release_installer_standalone_source_stays_anonymous() {
 		source "$1/scripts/lib/installers/github_release.sh"
 		lazy_cli_command() { return 1; }
 		github_latest_release_version() { printf "1.2.3\\n"; }
-		_linux_github_arch_suffix() { printf "x86_64\\n"; }
+		_github_arch_suffix() { printf "x86_64\\n"; }
 		log_step() { :; }
 		log_ok() { :; }
 		curl() {

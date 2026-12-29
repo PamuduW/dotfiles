@@ -71,8 +71,8 @@ package_metadata_load() {
 		PACKAGE_LIB_DESCRIPTIONS+=("$description")
 	done <"$file"
 
-	[[ "${#PACKAGE_LIB_NAMES[@]}" -eq 66 ]] || {
-		printf 'Expected 66 packages, found %d\n' "${#PACKAGE_LIB_NAMES[@]}" >&2
+	[[ "${#PACKAGE_LIB_NAMES[@]}" -gt 0 ]] || {
+		printf 'No packages listed in %s\n' "$file" >&2
 		return 1
 	}
 }

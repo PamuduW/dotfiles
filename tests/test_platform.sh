@@ -124,6 +124,7 @@ load_installers() {
 	source "$ROOT/scripts/lib/installers/terraform_mcp.sh"
 	source "$ROOT/scripts/lib/installers/chrome_headless.sh"
 	source "$ROOT/scripts/lib/installers/antigravity.sh"
+	source "$ROOT/scripts/lib/installers/github_release.sh"
 }
 
 # The exact names both Linux processors resolved to before detection was shared.
@@ -151,23 +152,45 @@ test_linux_asset_names_are_unchanged() (
 		}
 	done
 	fake_host Linux x86_64 6.17.0-generic
-	[[ "$(boost_platform_arch) $(terraform_mcp_arch) $(chrome_headless_platform) $(_linux_github_arch_suffix)" == 'amd64 amd64 linux64 x86_64' ]] || return 1
+	[[ "$(boost_platform) $(terraform_mcp_arch) $(chrome_headless_platform) $(_github_arch_suffix)" == 'linux-amd64 amd64 linux64 x86_64' ]] || return 1
 	[[ "$(antigravity_platform)" == linux_amd64* ]] || return 1
 	fake_host Linux aarch64 6.17.0-generic
-	[[ "$(boost_platform_arch) $(terraform_mcp_arch) $(chrome_headless_platform) $(_linux_github_arch_suffix)" == 'arm64 arm64 linux-arm64 arm64' ]] || return 1
+	[[ "$(boost_platform) $(terraform_mcp_arch) $(chrome_headless_platform) $(_github_arch_suffix)" == 'linux-arm64 arm64 linux-arm64 arm64' ]] || return 1
 	[[ "$(antigravity_platform)" == linux_arm64* ]]
 )
 
-# These installers know only Linux assets so far, so any other host must be
-# refused rather than handed a Linux binary for the right processor.
+# Names published for the releases current on 2026-12-29.
+test_mac_asset_names() (
+	load_installers
+	fake_host Darwin arm64 27.1.0
+	local row key expected actual
+	for row in 'kubeconform|kubeconform-darwin-arm64.tar.gz' 'tflint|tflint_darwin_arm64.zip' \
+		'zizmor|zizmor-aarch64-apple-darwin.tar.gz' 'vale|vale_1.2.3_macOS_arm64.tar.gz' 'yt_dlp|yt-dlp_macos' \
+		'trivy|trivy_1.2.3_macOS-ARM64.tar.gz' 'infracost|infracost-darwin-arm64.tar.gz'; do
+		IFS='|' read -r key expected <<<"$row"
+		actual="$(release_cli_asset_name "$key" v1.2.3)" || return 1
+		[[ "$actual" == "$expected" ]] || {
+			printf '%s: got %s, expected %s\n' "$key" "$actual" "$expected" >&2
+			return 1
+		}
+	done
+	[[ "$(boost_platform) $(_github_arch_suffix)" == 'darwin-arm64 arm64' ]] || return 1
+	_install_lazy_from_github() { printf '%s %s\n' "$@"; }
+	[[ "$(install_lazygit_from_github) $(install_lazydocker_from_github)" == 'lazygit darwin lazydocker Darwin' ]]
+)
+
+# Any other host must be refused rather than handed a binary for the right
+# processor and the wrong system.
 test_linux_only_installers_refuse_other_hosts() (
 	load_installers
-	local query host
-	for host in 'Darwin arm64' 'Linux riscv64'; do
+	local query host queries
+	for host in 'Darwin arm64' 'Darwin x86_64' 'Linux riscv64'; do
 		# shellcheck disable=SC2086  # Two words: kernel and machine.
 		fake_host $host 1.0
-		for query in 'release_cli_asset_name kubeconform' boost_platform_arch terraform_mcp_arch \
-			chrome_headless_platform antigravity_platform; do
+		queries=(terraform_mcp_arch chrome_headless_platform antigravity_platform linux_release_arch)
+		[[ "$host" == 'Darwin arm64' ]] ||
+			queries+=('release_cli_asset_name kubeconform' boost_platform _github_arch_suffix)
+		for query in "${queries[@]}"; do
 			# shellcheck disable=SC2086  # A function name and its argument.
 			! $query >/dev/null 2>&1 || {
 				printf '%s accepted %s\n' "$query" "$host" >&2
@@ -182,6 +205,7 @@ check 'a Rosetta shell is refused with the command that fixes it' test_rosetta_d
 check 'Rosetta is detected when /usr/sbin is not on PATH' test_rosetta_is_found_without_sbin_on_path
 check 'the real host answers from a minimal environment' test_real_host_answers_from_a_minimal_environment
 check 'Linux release asset names are unchanged on both processors' test_linux_asset_names_are_unchanged
-check 'installers that know only Linux assets refuse other hosts' test_linux_only_installers_refuse_other_hosts
+check 'Apple Silicon gets the names each project publishes' test_mac_asset_names
+check 'installers refuse the hosts they have no assets for' test_linux_only_installers_refuse_other_hosts
 
 finish_tests

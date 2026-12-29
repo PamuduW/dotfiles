@@ -32,7 +32,6 @@ _dotfiles_source_module() {
 _dotfiles_source_module "${DOTFILES_SHARED_LIB}/py_service.sh"
 _dotfiles_source_module "${DOTFILES_SHARED_LIB}/tui/report_table.sh"
 _dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/command_metadata.sh"
-_dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/component_platform.sh"
 
 _dotfiles_use_color() {
 	[[ -n "${NO_COLOR:-}" ]] && return 1
@@ -86,6 +85,7 @@ _dotfiles_load_update_modules() {
 		"${DOTFILES_DIR}/scripts/lib/installers/github_release.sh" \
 		"${DOTFILES_DIR}/scripts/lib/installers/fonts.sh" \
 		"${DOTFILES_DIR}/scripts/lib/installers/apt.sh" \
+		"${DOTFILES_DIR}/scripts/lib/installers/brew.sh" \
 		"${DOTFILES_DIR}/scripts/lib/installers/cli_tools.sh" \
 		"${DOTFILES_DIR}/scripts/lib/installers/graphify.sh" \
 		"${DOTFILES_DIR}/scripts/lib/installers/boost.sh" \
@@ -110,6 +110,7 @@ dotfiles_load_command() {
 			_dotfiles_source_module "${DOTFILES_DIR}/scripts/menus/package_lib.sh" &&
 			_dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/components/registry.sh"
 		;;
+	restow) _dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/components/registry.sh" ;;
 	update) _dotfiles_load_update_modules ;;
 	full-update)
 		# full-update installs as well as updates. The installer
@@ -256,7 +257,7 @@ cmd_commands() {
 }
 
 cmd_packages() {
-	PKG_FILE="${DOTFILES_DIR}/packages/packages.txt"
+	PKG_FILE="$(package_manifest "$DOTFILES_DIR")"
 	export PKG_FILE
 	package_metadata_load "$PKG_FILE" || return 1
 	package_lib_render_components 100
@@ -303,6 +304,10 @@ cmd_logs() {
 }
 
 cmd_restow() {
+	if ! comp_is_available dotfiles; then
+		_err "Dotfiles links are ${COMP_UNAVAILABLE[dotfiles]}. Nothing was changed."
+		return 1
+	fi
 	if ! command -v stow >/dev/null 2>&1; then
 		_err "Error: 'stow' is not installed."
 		exit 1
@@ -355,9 +360,6 @@ main() {
 	handler="${DOTFILES_COMMAND_HANDLERS[$command]:-}"
 	if [[ -n "$handler" ]]; then
 		shift
-		case "$command" in
-		status | doctor | update | full-update | restow) components_supported_here || return 1 ;;
-		esac
 		dotfiles_load_command "$command" || return 1
 		"$handler" "$@"
 	else

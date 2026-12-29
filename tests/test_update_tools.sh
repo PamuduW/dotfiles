@@ -411,7 +411,7 @@ test_boost_update_reconciles_only_dotfiles_owned_binary() (
 	boost_installed_version() { printf 'boost v0.12.5\n'; }
 	boost_installed_tag() { printf 'v0.12.5\n'; }
 	boost_cli_is_dotfiles_owned() { return 0; }
-	boost_platform_arch() { printf 'amd64\n'; }
+	boost_platform() { printf 'linux-amd64\n'; }
 	boost_latest_release_metadata() { printf 'v0.12.7\n%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }
 	boost_install_release() { printf 'install:%s:%s\n' "$1" "$2" >>"$calls"; }
 

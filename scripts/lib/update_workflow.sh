@@ -363,7 +363,7 @@ _run_update_downstream() {
 		_err 'Invalid update-step registry.'
 		return 1
 	}
-	if command -v apt-get >/dev/null 2>&1; then
+	if ! comp_uses_homebrew && command -v apt-get >/dev/null 2>&1; then
 		_run_apt_index_refresh || apt_refresh_rc=$?
 		if [[ $apt_refresh_rc -ne 0 ]]; then
 			UPGRADE_STEP_RESULT["${UPDATE_STEP_LABEL[apt]}"]="$UPGRADE_RESULT_FAILED"
@@ -437,7 +437,7 @@ _dotfiles_run_update() {
 	# report: the unattended path has no prompt and follows the report with a
 	# header that opens with a blank line of its own.
 	[[ "$unattended" == true ]] || printf '\n'
-	if [[ "$unattended" != true ]] && ! _dotfiles_confirm "Proceed with apt refresh and downstream updates?"; then
+	if [[ "$unattended" != true ]] && ! _dotfiles_confirm "Proceed with $(comp_uses_homebrew && echo Homebrew || echo apt) refresh and downstream updates?"; then
 		_msg 'Downstream updates skipped.'
 		return 0
 	fi
@@ -447,7 +447,7 @@ _dotfiles_run_update() {
 	# One prompt these tools own and can place, rather than sudo's own arriving
 	# from inside whichever step needs root first. Same call, same reason, as
 	# the install run.
-	if declare -F sudo_prime >/dev/null 2>&1; then
+	if ! comp_uses_homebrew && declare -F sudo_prime >/dev/null 2>&1; then
 		sudo_prime || true
 	fi
 	# Started here rather than inside _run_update_downstream: this function

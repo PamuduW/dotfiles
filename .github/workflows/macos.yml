@@ -19,7 +19,7 @@ concurrency:
 jobs:
   startup:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,3 +131,28 @@ jobs:
             env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP/home" NO_COLOR=1 \
               /bin/bash "$RUNNER_TEMP/home/agentbot/$launcher" help
           done
+
+      # Everything a Mac is offered, except the identity only a person can give.
+      # Cloned from GitHub because the installer updates its checkouts first.
+      - name: Dotfiles components install, rerun and update
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          # Release lookups share the runner's address and its anonymous limit.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          git clone -q -b development https://github.com/PamuduW/dotfiles "$home/dotfiles"
+          git clone -q https://github.com/PamuduW/dotfiles-shared "$home/dotfiles-shared"
+          cd "$home/dotfiles"
+          on_mac() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$home" /bin/bash "$@" </dev/null 2>&1; }
+          on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
+          on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
+          grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
+          test "$(grep -c 'Dotfiles managed' "$RUNNER_TEMP/components-2.log")" -eq 9
+          file -b "$home"/.local/bin/* | tee "$RUNNER_TEMP/files.log"
+          test "$(grep -c 'arm64' "$RUNNER_TEMP/files.log")" -ge 9
+          on_mac bin/bin/dotfiles update --dry-run
+          on_mac bin/bin/dotfiles update --yes
+          on_mac bin/bin/dotfiles status

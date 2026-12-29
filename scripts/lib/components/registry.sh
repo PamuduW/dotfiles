@@ -8,6 +8,14 @@
 # array silently shifted every label below it, with no test failure because the
 # lengths still matched. Declaring each component once makes that impossible.
 
+if [[ -z "${DOTFILES_SHARED_LIB:-}" ]]; then
+	# shellcheck source=scripts/lib/shared_resolve.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/shared_resolve.sh"
+	dotfiles_shared_require "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)" || return 1
+fi
+# shellcheck source=/dev/null
+source "$DOTFILES_SHARED_LIB/platform.sh"
+
 COMP_KEYS=()
 COMP_LABELS=()
 COMP_INSTALL_ORDER=()
@@ -17,10 +25,21 @@ declare -gA COMP_PLAN_DETAILS=()
 declare -gA COMP_DEPENDS_ON=()
 declare -gA COMP_PACKAGE_TAGS=()
 declare -gA COMP_ON=()
+declare -gA COMP_PLATFORMS=()
+# Components this host does not get, each with the reason. Everything else in
+# this file, and every caller, sees only the ones it does.
+declare -gA COMP_UNAVAILABLE=()
 declare -gA _COMP_ORDER_RANK=()
+
+# The names platform_environment prints.
+_COMP_KNOWN_PLATFORMS=(wsl linux macos)
 
 # comp_define <key> [--label L] [--plan L] [--detail D] [--desc D]
 #             [--depends KEY] [--tags "t1 t2"] [--order N]
+#             [--platforms "wsl linux macos"]
+#
+# --platforms is where the component's installer, probe and update work. Left
+# out it means WSL and Linux, so nothing reaches a Mac without being declared.
 #
 # --order is the install rank (menu display order is declaration order); the
 # ranks are sorted into COMP_INSTALL_ORDER by comp_registry_finalize.
@@ -28,6 +47,7 @@ comp_define() {
 	local key="$1"
 	shift
 	local label='' plan='' detail='' desc='' depends='' tags='' order=''
+	local platforms='wsl linux' platform seen=' '
 
 	while (($#)); do
 		case "$1" in
@@ -59,6 +79,10 @@ comp_define() {
 			order="$2"
 			shift 2
 			;;
+		--platforms)
+			platforms="$2"
+			shift 2
+			;;
 		*)
 			printf 'comp_define %s: unknown option %s\n' "$key" "$1" >&2
 			return 2
@@ -71,8 +95,21 @@ comp_define() {
 		return 2
 	}
 
+	for platform in $platforms; do
+		[[ " ${_COMP_KNOWN_PLATFORMS[*]} " == *" $platform "* && "$seen" != *" $platform "* ]] || {
+			printf 'comp_define %s: unknown or repeated platform %s\n' "$key" "$platform" >&2
+			return 2
+		}
+		seen+="$platform "
+	done
+	[[ "$seen" != ' ' ]] || {
+		printf 'comp_define %s: --platforms names no platform\n' "$key" >&2
+		return 2
+	}
+
 	COMP_KEYS+=("$key")
 	COMP_LABELS+=("$label")
+	COMP_PLATFORMS["$key"]="$platforms"
 	COMP_PLAN_LABELS["$key"]="${plan:-$label}"
 	COMP_DESCRIPTIONS["$key"]="$desc"
 	[[ -n "$detail" ]] && COMP_PLAN_DETAILS["$key"]="$detail"
@@ -95,18 +132,74 @@ comp_registry_finalize() {
 	)
 }
 
+# Reduce the registry to what <platform> gets.
+#
+# The one availability decision. Menu, plan, probes, install, update and full
+# update all walk these arrays, so a component removed here is never offered,
+# probed or installed, and none of them has to ask which system it is on.
+comp_registry_select_platform() {
+	local platform="$1" key dependency changed=1 i
+	local -a keys=() labels=() order=()
+	COMP_UNAVAILABLE=()
+
+	for key in "${COMP_KEYS[@]}"; do
+		[[ -n "$platform" && " ${COMP_PLATFORMS[$key]} " == *" $platform "* ]] ||
+			COMP_UNAVAILABLE["$key"]="not available on $(_comp_platform_name "$platform")"
+	done
+	# Whatever needs an unavailable component is unavailable too.
+	while ((changed)); do
+		changed=0
+		for key in "${COMP_KEYS[@]}"; do
+			dependency="${COMP_DEPENDS_ON[$key]:-}"
+			[[ -n "$dependency" && -z "${COMP_UNAVAILABLE[$key]+x}" ]] || continue
+			[[ -n "${COMP_UNAVAILABLE[$dependency]+x}" ]] || continue
+			COMP_UNAVAILABLE["$key"]="unavailable: it needs $dependency, which is not available on $(_comp_platform_name "$platform")"
+			changed=1
+		done
+	done
+
+	for i in "${!COMP_KEYS[@]}"; do
+		key="${COMP_KEYS[$i]}"
+		if [[ -n "${COMP_UNAVAILABLE[$key]+x}" ]]; then
+			unset "COMP_DEPENDS_ON[$key]"
+			continue
+		fi
+		keys+=("$key")
+		labels+=("${COMP_LABELS[$i]}")
+	done
+	for key in "${COMP_INSTALL_ORDER[@]}"; do
+		[[ -n "${COMP_UNAVAILABLE[$key]+x}" ]] || order+=("$key")
+	done
+	COMP_KEYS=(${keys[@]+"${keys[@]}"})
+	COMP_LABELS=(${labels[@]+"${labels[@]}"})
+	COMP_INSTALL_ORDER=(${order[@]+"${order[@]}"})
+}
+
+_comp_platform_name() {
+	case "$1" in
+	wsl) printf 'WSL\n' ;;
+	linux) printf 'Linux outside WSL\n' ;;
+	macos) printf 'macOS\n' ;;
+	*) printf 'this system\n' ;;
+	esac
+}
+
+comp_is_available() { [[ -z "${COMP_UNAVAILABLE[$1]+x}" ]]; }
+
 comp_define git_identity \
 	--label 'Git identity (global user.name / email)' \
 	--plan 'Git identity' \
+	--platforms 'wsl linux macos' \
 	--order 0 \
 	--desc $'Set global git user.name and user.email.\nSkip this if you use includeIf for per-directory identities.'
 
 comp_define system_packages \
 	--label 'System packages' \
 	--plan 'System packages' \
+	--platforms 'wsl linux macos' \
 	--tags 'core cli system' \
 	--order 1 \
-	--desc $'Installs the curated apt package catalog from packages/packages.txt.\nPackage lib shows every package name, tag, and description.'
+	--desc $'Installs the curated package catalog from packages/: APT, or Homebrew on a Mac.\nPackage lib shows every package name, tag, and description.'
 
 comp_define python \
 	--label 'Python packages (runtime + common libraries)' \
@@ -127,6 +220,7 @@ comp_define graphify_cli \
 comp_define boost_cli \
 	--label 'Boost CLI (preview)' \
 	--plan 'Boost CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 4 \
 	--desc $'Installs the latest JFrog Boost CLI release to ~/.local/bin, after verifying\nits published SHA-256 digest. Preview software; enabled by default.\nAgentbot owns Claude, Codex, and Cursor integration.'
@@ -185,6 +279,7 @@ comp_define github_cli \
 comp_define lazygit \
 	--label 'lazygit (git TUI)' \
 	--plan 'lazygit' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest from GitHub' \
 	--order 6 \
 	--desc $'Terminal UI for Git, downloaded from GitHub releases.\nUse it to review status, stage changes, and manage commits interactively.'
@@ -192,6 +287,7 @@ comp_define lazygit \
 comp_define kubeconform \
 	--label 'Kubeconform (Kubernetes schema check)' \
 	--plan 'Kubeconform' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest Kubeconform release to ~/.local/bin after verifying the\nSHA-256 digest GitHub publishes. Checks manifests against Kubernetes schemas;\nit does not replace kubectl --dry-run=server.'
@@ -199,6 +295,7 @@ comp_define kubeconform \
 comp_define tflint \
 	--label 'TFLint (Terraform linter)' \
 	--plan 'TFLint' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest TFLint release to ~/.local/bin after verifying the SHA-256\ndigest GitHub publishes. Provider rule plugins and .tflint.hcl belong to each\nrepository; Dotfiles installs neither.'
@@ -206,6 +303,7 @@ comp_define tflint \
 comp_define zizmor \
 	--label 'zizmor (GitHub Actions security)' \
 	--plan 'zizmor' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest zizmor release to ~/.local/bin after verifying the SHA-256\ndigest GitHub publishes. Runs offline; no GitHub token is configured.'
@@ -220,6 +318,7 @@ comp_define chrome_headless \
 comp_define vale \
 	--label 'Vale (prose linter)' \
 	--plan 'Vale' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest Vale release to ~/.local/bin after verifying the SHA-256\ndigest GitHub publishes. Styles and .vale.ini belong to each repository.'
@@ -227,6 +326,7 @@ comp_define vale \
 comp_define yt_dlp \
 	--label 'yt-dlp (captions and metadata)' \
 	--plan 'yt-dlp' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest yt-dlp release binary to ~/.local/bin after verifying the\nSHA-256 digest GitHub publishes. For captions and metadata, not media downloads.'
@@ -234,6 +334,7 @@ comp_define yt_dlp \
 comp_define trivy \
 	--label 'Trivy (security scanner)' \
 	--plan 'Trivy' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest Trivy release to ~/.local/bin after verifying the SHA-256\ndigest GitHub publishes. Telemetry and the version check are off; its\nvulnerability database cache is about 1.6 GB in ~/.cache/trivy.'
@@ -241,6 +342,7 @@ comp_define trivy \
 comp_define infracost \
 	--label 'Infracost (Terraform cost estimates)' \
 	--plan 'Infracost' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest verified release' \
 	--order 6 \
 	--desc $'Installs the latest Infracost release to ~/.local/bin after verifying the\nSHA-256 digest GitHub publishes. Log in once per machine with\n`infracost auth login`; plugin auto-update is off and `infracost setup` is\nnever run.'
@@ -345,6 +447,7 @@ comp_define dotfiles \
 comp_define wsl_conf \
 	--label 'WSL config (systemd, appendWindowsPath)' \
 	--plan 'WSL config' \
+	--platforms 'wsl' \
 	--detail 'systemd=true, appendWindowsPath=true' \
 	--order 7 \
 	--desc $'Sets systemd=true and appendWindowsPath=true in /etc/wsl.conf.\nRequires wsl --shutdown from Windows to take effect.'
@@ -357,10 +460,16 @@ comp_define git_credential \
 	--desc $'Sets credential.helper to Windows GCM for HTTPS when available.\nSets submodule.recurse, fetch.recurseSubmodules, push.recurseSubmodules=check, and status.submoduleSummary.'
 
 comp_registry_finalize
+# An unknown system gets nothing rather than a guess.
+COMP_PLATFORM="$(platform_environment 2>/dev/null || true)"
+comp_registry_select_platform "$COMP_PLATFORM"
+
+# Homebrew installs the system packages here, instead of APT.
+comp_uses_homebrew() { [[ "$COMP_PLATFORM" == macos ]]; }
 
 # Selection predicate. Lives beside COMP_ON so the component modules that use it
 # (probes, install_dispatch, menus) do not depend on scripts/install.sh.
-is_on() { [[ "${COMP_ON[$1]}" -eq 1 ]]; }
+is_on() { [[ "${COMP_ON[$1]:-0}" -eq 1 ]]; }
 
 comp_dependency() {
 	printf '%s\n' "${COMP_DEPENDS_ON[$1]:-}"
@@ -473,12 +582,17 @@ comp_registry_init() {
 	COMP_ON[git_identity]=0
 }
 
+# Requested by name on a host that does not get them. run_install counts each as
+# a component that needs attention, so a run cannot succeed by skipping it.
+COMP_REFUSED_REQUESTS=()
+
 # Non-interactive: honor DOTFILES_COMPONENTS (comma-separated COMP_KEYS);
 # otherwise use the same safe defaults as the interactive menu.
 apply_dotfiles_components_env() {
 	local _key part
 
 	comp_registry_init
+	COMP_REFUSED_REQUESTS=()
 
 	[[ -n "${DOTFILES_COMPONENTS:-}" ]] || return 0
 
@@ -492,6 +606,9 @@ apply_dotfiles_components_env() {
 		[[ -n "$part" ]] || continue
 		if [[ -n "${COMP_ON[$part]+x}" ]]; then
 			COMP_ON["$part"]=1
+		elif ! comp_is_available "$part"; then
+			COMP_REFUSED_REQUESTS+=("$part")
+			printf 'warn: %s was requested but is %s\n' "$part" "${COMP_UNAVAILABLE[$part]}" >&2
 		else
 			printf 'warn: unknown DOTFILES_COMPONENTS key: %s\n' "$part" >&2
 		fi

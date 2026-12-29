@@ -838,7 +838,7 @@ test_release_manifest_must_name_the_selected_archive() (
 	local calls="$TEST_HARNESS_ROOT/release-installer.calls"
 	: >"$calls"
 	github_latest_release_version() { printf '1.2.3\n'; }
-	_linux_github_arch_suffix() { printf 'x86_64\n'; }
+	_github_arch_suffix() { printf 'x86_64\n'; }
 	log_step() { :; }
 	github_curl() {
 		local output='' arg

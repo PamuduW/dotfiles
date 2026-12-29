@@ -113,14 +113,6 @@ _main_menu_dispatch_optional() {
 
 _main_menu_dispatch() {
 	case "$1" in
-	status | install | update | full_update | restow)
-		if ! components_supported_here; then
-			ui_pause
-			return 1
-		fi
-		;;
-	esac
-	case "$1" in
 	status)
 		_main_menu_run_direct_action run_status_action
 		;;
@@ -137,6 +129,10 @@ _main_menu_dispatch() {
 		_main_menu_run_direct_action run_logs_flow
 		;;
 	restow)
+		if ! comp_is_available dotfiles; then
+			_main_menu_unavailable "  Dotfiles links are ${COMP_UNAVAILABLE[dotfiles]}. Nothing was changed."
+			return 1
+		fi
 		_main_menu_run_direct_action run_restow_flow
 		;;
 	github_token)

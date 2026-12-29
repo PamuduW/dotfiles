@@ -21,7 +21,7 @@ if ! declare -F release_cli_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
-if ! declare -F linux_release_arch >/dev/null 2>&1; then
+if ! declare -F release_target >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/arch.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
 fi
@@ -29,18 +29,26 @@ fi
 # release_cli_asset_name <key> [tag]: without a tag, a {version} placeholder
 # is left for the release metadata to fill.
 release_cli_asset_name() {
-	local key="$1" tag="${2:-}" asset arch triple arch_word arch_bits suffix
+	local key="$1" tag="${2:-}" asset target os arch os_name triple arch_word arch_bits yt_dlp_build
 	asset="$(release_cli_field "$key" asset)" || return 1
-	arch="$(linux_release_arch)" || return 1
+	target="$(release_target)" || return 1
+	os="${target% *}" arch="${target#* }"
 	case "$arch" in
-	amd64) triple=x86_64 arch_word=64-bit arch_bits=64bit suffix='' ;;
-	arm64) triple=aarch64 arch_word=arm64 arch_bits=ARM64 suffix=_aarch64 ;;
+	amd64) triple=x86_64 arch_word=64-bit arch_bits=64bit yt_dlp_build=linux ;;
+	arm64) triple=aarch64 arch_word=arm64 arch_bits=ARM64 yt_dlp_build=linux_aarch64 ;;
 	esac
+	case "$os" in
+	linux) os_name=Linux triple+=-unknown-linux-gnu ;;
+	# yt-dlp publishes one universal Mac binary.
+	darwin) os_name=macOS triple+=-apple-darwin yt_dlp_build=macos ;;
+	esac
+	asset="${asset//\{os\}/$os}"
+	asset="${asset//\{os_name\}/$os_name}"
 	asset="${asset//\{arch\}/$arch}"
 	asset="${asset//\{triple\}/$triple}"
 	asset="${asset//\{arch_word\}/$arch_word}"
 	asset="${asset//\{arch_bits\}/$arch_bits}"
-	asset="${asset//\{aarch64_suffix\}/$suffix}"
+	asset="${asset//\{yt_dlp_build\}/$yt_dlp_build}"
 	[[ -z "$tag" ]] || asset="${asset//\{version\}/${tag#v}}"
 	printf '%s\n' "$asset"
 }
@@ -110,7 +118,7 @@ release_cli_install_release() {
 	[[ ! -d "$install_path" ]] || return 1
 	stamp="$(release_cli_management_stamp "$key")"
 	asset="$(release_cli_asset_name "$key" "$release_tag")" || {
-		echo "  ${label} supports only Linux amd64/arm64 in this installer." >&2
+		echo "  ${label} has no release this installer can use on this system." >&2
 		return 1
 	}
 	url="https://github.com/${repository}/releases/download/${release_tag}/${asset}"

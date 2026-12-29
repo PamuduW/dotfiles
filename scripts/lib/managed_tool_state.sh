@@ -198,18 +198,20 @@ boost_installed_tag() {
 # Boost is. Only this table differs between them.
 #
 # Row format: key|label|repository|asset|archive|binary|version-args
-#   asset    {arch} is amd64/arm64, {triple} is x86_64/aarch64, {arch_word} is
-#            64-bit/arm64, {arch_bits} is 64bit/ARM64, {aarch64_suffix} is
-#            empty/_aarch64, and {version} is the release tag without its v
+#   asset    {os} is linux/darwin, {os_name} is Linux/macOS, {arch} is
+#            amd64/arm64, {triple} is the Rust target, {arch_word} is
+#            64-bit/arm64, {arch_bits} is 64bit/ARM64, {yt_dlp_build} is
+#            linux/linux_aarch64/macos, and {version} is the release tag
+#            without its v
 #   archive  tar (gzip), zip, or raw (the asset is the binary itself)
 RELEASE_CLI_TOOLS=(
-	'kubeconform|Kubeconform|yannh/kubeconform|kubeconform-linux-{arch}.tar.gz|tar|kubeconform|-v'
-	'tflint|TFLint|terraform-linters/tflint|tflint_linux_{arch}.zip|zip|tflint|--version'
-	'zizmor|zizmor|zizmorcore/zizmor|zizmor-{triple}-unknown-linux-gnu.tar.gz|tar|zizmor|--version'
-	'vale|Vale|errata-ai/vale|vale_{version}_Linux_{arch_word}.tar.gz|tar|vale|--version'
-	'yt_dlp|yt-dlp|yt-dlp/yt-dlp|yt-dlp_linux{aarch64_suffix}|raw|yt-dlp|--version'
-	'trivy|Trivy|aquasecurity/trivy|trivy_{version}_Linux-{arch_bits}.tar.gz|tar|trivy|--version'
-	'infracost|Infracost|infracost/cli|infracost-linux-{arch}.tar.gz|tar|infracost|--version'
+	'kubeconform|Kubeconform|yannh/kubeconform|kubeconform-{os}-{arch}.tar.gz|tar|kubeconform|-v'
+	'tflint|TFLint|terraform-linters/tflint|tflint_{os}_{arch}.zip|zip|tflint|--version'
+	'zizmor|zizmor|zizmorcore/zizmor|zizmor-{triple}.tar.gz|tar|zizmor|--version'
+	'vale|Vale|errata-ai/vale|vale_{version}_{os_name}_{arch_word}.tar.gz|tar|vale|--version'
+	'yt_dlp|yt-dlp|yt-dlp/yt-dlp|yt-dlp_{yt_dlp_build}|raw|yt-dlp|--version'
+	'trivy|Trivy|aquasecurity/trivy|trivy_{version}_{os_name}-{arch_bits}.tar.gz|tar|trivy|--version'
+	'infracost|Infracost|infracost/cli|infracost-{os}-{arch}.tar.gz|tar|infracost|--version'
 )
 
 # release_cli_field <key> <label|repository|asset|archive|binary|version-args>

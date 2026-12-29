@@ -254,16 +254,22 @@ _collect_component_probes() {
 	# added their time to the command rather than hiding it, which is the whole
 	# reason the Bash side probes in parallel at all.
 	local -A answered=()
-	local pending=false
-	if _comp_probe_is_stock && py_service_send probe "${DOTFILES_DIR:-$PWD}" \
-		< <(printf '%s\n' "${_COMP_PYTHON_PROBES[@]}"); then
+	local pending=false key
+	local -a python_keys=()
+	# An unavailable component is never probed, here either.
+	for key in "${_COMP_PYTHON_PROBES[@]}"; do
+		if comp_is_available "$key"; then python_keys+=("$key"); fi
+	done
+	if _comp_probe_is_stock && ((${#python_keys[@]} > 0)) &&
+		py_service_send probe "${DOTFILES_DIR:-$PWD}" \
+			< <(printf '%s\n' "${python_keys[@]}"); then
 		pending=true
 	fi
 
 	mapfile -t _probes < <(_component_probe_stream "$enabled_only" "$pending")
 
 	if [[ "$pending" == true ]]; then
-		local key result
+		local result
 		while IFS=$'\x1f' read -r key result; do
 			[[ -n "$key" ]] || continue
 			answered["$key"]="$result"
@@ -498,7 +504,7 @@ _comp_apt_available() {
 # adds after "<n> apt packages", and everything else is decided in the reading.
 _comp_probe_apt_packages_for_component() {
 	local component="$1" missing_label="$2" clean_suffix="${3:-}"
-	local pkg_file="${PKG_FILE:-${DOTFILES_DIR:-}/packages/packages.txt}"
+	local pkg_file="${PKG_FILE:-$(package_manifest "${DOTFILES_DIR:-}")}"
 	local package_count=0 tags queried=0
 	local -a packages=() installed_names=() available_names=()
 
@@ -634,7 +640,41 @@ _comp_classify_apt_packages() {
 	printf 'installed|%s%s\n' "$clean_detail" "$aside"
 }
 
+# The Homebrew side of the same question. Worded here rather than classified:
+# there are no renames and no release without a package to tell apart.
+_comp_probe_homebrew_packages() {
+	local component="$1" pkg_file="${PKG_FILE:-$(package_manifest "${DOTFILES_DIR:-}")}" listed tags name missing=0
+	local -a packages=()
+	local -A installed=()
+	tags="$(comp_package_tags "$component")"
+	# shellcheck disable=SC2086  # Component package tags are an internal word list.
+	listed="$(PKG_FILE="$pkg_file" read_packages_by_tags $tags 2>/dev/null)" || {
+		printf 'missing|%s not found\n' "${pkg_file##*/}"
+		return 0
+	}
+	mapfile -t packages <<<"$listed"
+	listed="$(_comp_probe_bounded "$(_comp_package_probe_timeout)" brew list --formula -1 2>/dev/null)" || {
+		printf 'check|package state unknown (Homebrew did not answer)\n'
+		return 0
+	}
+	while IFS= read -r name; do
+		[[ -z "$name" ]] || installed["$name"]=1
+	done <<<"$listed"
+	for name in "${packages[@]}"; do
+		[[ -n "${installed[$name]+x}" ]] || missing=$((missing + 1))
+	done
+	if ((missing > 0)); then
+		printf 'missing|%d of %d packages not installed\n' "$missing" "${#packages[@]}"
+	else
+		printf 'installed|%d Homebrew packages\n' "${#packages[@]}"
+	fi
+}
+
 _comp_probe_system_packages() {
+	if comp_uses_homebrew; then
+		_comp_probe_homebrew_packages system_packages
+		return
+	fi
 	_comp_probe_apt_packages_for_component system_packages packages
 }
 
@@ -1160,7 +1200,9 @@ status_print_suggestions() {
 		printf '    Install what is missing:  dotfiles menu  (Install Dotfiles)\n'
 	((check_count > 0)) &&
 		printf '    Re-check after updating:  dotfiles update\n'
-	printf '    Repair stow links only:   dotfiles restow\n'
+	if comp_is_available dotfiles; then
+		printf '    Repair stow links only:   dotfiles restow\n'
+	fi
 	return 1
 }
 
@@ -1210,7 +1252,7 @@ print_install_summary() {
 		# Never attempted, so whatever the probe found is what was already on
 		# the machine -- saying "installed" here would credit the run for it.
 		not-run)
-			detail="not run (apt index refresh failed); $detail"
+			detail="not run ($(comp_uses_homebrew && echo Homebrew || echo apt) index refresh failed); $detail"
 			result=check
 			;;
 		esac

@@ -30,10 +30,11 @@ unauthenticated rate limit. A GitLab token does not raise GitHub's limits.
 
 ### macOS (in progress)
 
-macOS support is incomplete. Only Agentbot can be selected; its install and
-update are tested on a GitHub macOS runner, not in an interactive Terminal.
-Dotfiles actions that check, install, update or link components stop with a
-message and change nothing.
+macOS support is incomplete. Agentbot's install and update are tested on a GitHub
+macOS runner, not in an interactive Terminal. Dotfiles offers the
+[components that work on a Mac](components.md#registry): Homebrew packages and a
+set of command-line tools, so far tested only against a simulated Mac. It does
+not link its shell files yet, so add `~/.local/bin` to `PATH` yourself.
 
 Apple Silicon and [Homebrew](https://brew.sh) are required. Bootstrap installs
 nothing itself. It stops before cloning and prints the command for whatever is

@@ -1,0 +1,50 @@
+# packages/packages-macos.txt
+# The Homebrew counterpart of packages.txt, in the same format: "# @tag" headers,
+# then "name  # description". Names are the ones "brew list" prints, not aliases.
+# README.md in this folder says what was left out and why.
+
+# @core
+bash  # Current Bash; macOS ships version 3.2
+coreutils  # GNU file, shell and text utilities
+flock  # File locking for shell scripts
+git  # Distributed version control client
+grep  # GNU grep
+bash-completion@2  # Programmable completion definitions for Bash
+stow  # Symlink-farm manager for dotfiles
+shellcheck  # Static analysis for shell scripts
+shfmt  # Shell source formatter
+tree  # Recursive directory tree viewer
+pkgconf  # Compiler and linker flag discovery for installed libraries
+cmake  # Cross-platform build-system generator
+
+# @cli
+duf  # Human-friendly disk usage viewer
+ripgrep  # Fast recursive text search
+fd  # Fast filesystem search tool
+fzf  # Interactive fuzzy finder
+zoxide  # Smarter directory navigation
+eza  # Modern directory listing tool
+jq  # Command-line JSON processor
+gh  # GitHub command-line interface
+moreutils  # Additional Unix command-line utilities
+git-lfs  # Git extension for versioning large files outside normal Git objects
+tmux  # Persistent terminal session multiplexer
+
+# @system
+mtr  # Network route and latency diagnostic
+glances  # Interactive system monitor
+rsync  # Incremental file synchronization
+unp  # Archive unpacking convenience wrapper
+poppler  # PDF inspection and conversion tools
+pandoc  # Universal document and markup converter
+docx2txt  # Quick DOCX-to-text extraction utility
+tesseract  # OCR engine for scanned documents and images
+fontconfig  # Font discovery and substitution diagnostics
+librsvg  # Exact-DPI SVG conversion with rsvg-convert
+qpdf  # PDF page splitting, merging, inspection, and repair
+ghostscript  # PDF and PostScript conversion, compression, and repair
+magic-wormhole  # Secure peer-to-peer file transfer
+ffmpeg  # Audio and video conversion, probing, and streaming tools
+imagemagick  # Raster image inspection, conversion, and manipulation tools
+exiftool  # Metadata reader and writer for media files
+xmlstarlet  # Command-line XML query, edit, and transformation toolkit

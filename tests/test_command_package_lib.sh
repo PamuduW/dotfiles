@@ -27,7 +27,8 @@ source "$DOTFILES_SHARED_LIB/tui/report_table.sh"
 source "$DOTFILES_SHARED_LIB/tui/ui.sh"
 # shellcheck source=/dev/null
 source "$DOTFILES_SHARED_LIB/tui/menu_paging.sh"
-source "$REPO_DIR/scripts/lib/components/registry.sh"
+# The full registry is what WSL gets, wherever this runs.
+WSL_DISTRO_NAME=fixture source "$REPO_DIR/scripts/lib/components/registry.sh"
 source "$REPO_DIR/scripts/lib/components/probes.sh"
 ui_init_colors
 

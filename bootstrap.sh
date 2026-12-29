@@ -202,11 +202,6 @@ choose_targets() {
 		ask '  Choice [1]: ' 1
 		choice="$ANSWER"
 	fi
-	# Before anything is cloned, rather than when the Dotfiles installer refuses.
-	if is_macos && [[ "${choice:-1}" == [12] ]]; then
-		err 'Dotfiles components are not available on macOS yet. Rerun and choose 3, Agentbot only.'
-		return 1
-	fi
 	SELECTION="${choice:-1}"
 	case "$choice" in
 	1 | '') WANT_DOTFILES=1 WANT_AGENTBOT=1 SELECTION=1 ;;
@@ -846,6 +841,12 @@ agentbot_health_check() {
 # half the new commands are missing.
 start_new_shell() {
 	((WANT_DOTFILES == 1)) || return 0
+	# Dotfiles does not link its shell files on a Mac yet, so a new shell would
+	# find nothing the old one does not.
+	if is_macos; then
+		msg "  Your shell files were not changed. Add $HOME/.local/bin to PATH in them to use the installed tools."
+		return 0
+	fi
 	if ! interactive; then
 		msg '  Run "exec bash -l" in a terminal to pick up the new environment.'
 		return 0
