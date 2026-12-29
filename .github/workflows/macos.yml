@@ -79,15 +79,15 @@ jobs:
           brew install bash coreutils flock git grep python3
           node --version
 
-      - name: Launchers restart from the system Bash
+      # The checks from here on do not depend on each other, so one failure does
+      # not hide the rest.
+      - name: Dotfiles restarts from the system Bash
         run: |
-          for launcher in dotfiles/bin/bin/dotfiles agentbot/bin/agentbot agentbot/install.sh; do
-            echo "== $launcher"
-            env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP" NO_COLOR=1 \
-              /bin/bash "$launcher" help
-          done
+          env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP" NO_COLOR=1 \
+            /bin/bash dotfiles/bin/bin/dotfiles help
 
       - name: A piped bootstrap names Homebrew's Bash
+        if: ${{ !cancelled() }}
         run: |
           ! output="$(env BOOTSTRAP_SELECTION=3 /bin/bash <dotfiles/bootstrap.sh 2>&1)" || exit 1
           echo "$output"
@@ -96,6 +96,7 @@ jobs:
       # Homebrew's Bash with Apple's stat and shasum: how the token file is read
       # before a session has put GNU tools on PATH.
       - name: Token storage with the system tools
+        if: ${{ !cancelled() }}
         run: |
           mkdir -p "$RUNNER_TEMP/token"
           # shellcheck disable=SC2016  # Expanded by the child shell.
@@ -110,6 +111,7 @@ jobs:
             '
 
       - name: Agentbot installs, updates and reruns
+        if: ${{ !cancelled() }}
         env:
           NO_COLOR: '1'
           BOOTSTRAP_SELECTION: '3'
@@ -126,3 +128,13 @@ jobs:
             done
           done
           "$RUNNER_TEMP/home/agentbot/.venv/bin/python" --version
+
+      # Agentbot's own Python environment holds its imports, so its launchers
+      # only work once installed.
+      - name: Installed Agentbot restarts from the system Bash
+        run: |
+          for launcher in bin/agentbot install.sh; do
+            echo "== $launcher"
+            env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP/home" NO_COLOR=1 \
+              /bin/bash "$RUNNER_TEMP/home/agentbot/$launcher" help
+          done
