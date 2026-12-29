@@ -211,13 +211,11 @@ test_update_runs_end_to_end_without_apt_or_sudo() (
 	echo jq | tee "$MAC/state/installed" >"$MAC/state/outdated"
 	local output
 	output="$(in_mac_cli update '
-		_load_nvm() { :; }
 		_dotfiles_run_update _dotfiles_approve true true
 	')" || return 1
 	[[ "$output" == *'Homebrew '*'1 package(s)'* && "$output" != *' apt'* && "$output" == *'Dry run'* ]] || return 1
 	[[ "$(<"$MAC/state/outdated")" == jq && "$(brew_calls 'up[dg]')" == 0 ]] || return 1
 	output="$(in_mac_cli update '
-		_load_nvm() { :; }
 		_dotfiles_run_update _dotfiles_approve true false
 	')" || return 1
 	[[ "$output" == *'1 updated'*'0 failed'* && ! -s "$MAC/state/outdated" ]] && untouched

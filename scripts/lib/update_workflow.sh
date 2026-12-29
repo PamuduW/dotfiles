@@ -56,7 +56,8 @@ _upgrade_result_display() {
 # takes the repo result name.
 _collect_check_rows() {
 	local repo_result_name="${1:-}"
-	_load_nvm
+	# Without nvm this fails, and errexit would end the collection with no rows.
+	_load_nvm || true
 	local key fn
 	local -a probes=()
 	for key in "${UPDATE_STEP_KEYS[@]}"; do

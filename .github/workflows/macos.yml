@@ -157,6 +157,10 @@ jobs:
           fi
           file -b "$home"/.local/bin/* | tee "$RUNNER_TEMP/files.log"
           test "$(grep -c 'arm64' "$RUNNER_TEMP/files.log")" -ge 9
-          on_mac bin/bin/dotfiles update --dry-run
-          on_mac bin/bin/dotfiles update --yes
+          on_mac bin/bin/dotfiles update --dry-run | tee "$RUNNER_TEMP/dry-run.log"
+          on_mac bin/bin/dotfiles update --yes | tee "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Infracost .*up to date' "$RUNNER_TEMP/dry-run.log"
+          grep -Eq '^ *Infracost .*already current' "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Homebrew .*(updated|checked)' "$RUNNER_TEMP/update.log"
+          grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
           on_mac bin/bin/dotfiles status

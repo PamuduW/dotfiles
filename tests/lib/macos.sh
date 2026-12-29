@@ -69,6 +69,7 @@ SH
 # on_mac [NAME=value...] command...: the inherited PATH has no Homebrew.
 on_mac() {
 	env -u WSL_DISTRO_NAME -u WSL_INTEROP -u DOTFILES_SHARED_LIB -u DOTFILES_SHARED_ROOT \
+		-u NVM_DIR -u ASDF_DIR -u ASDF_DATA_DIR \
 		PATH="$MAC/bin:/usr/bin:/bin" HOME="$MAC/home" NO_COLOR=1 HOMEBREW_PREFIX="$MAC/brew" \
 		DOTFILES_SHARED_DIR="$DOTFILES_SHARED_ROOT" GIT_CONFIG_NOSYSTEM=1 "$@"
 }
