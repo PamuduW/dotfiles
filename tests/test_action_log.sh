@@ -274,6 +274,38 @@ EOF
 	[[ "$status" == 7 && "$(<"$probe_dir/exit-result")" == $'7\nliteral quote: \' and dollar: $' ]]
 )
 
+# macOS has no setpriv, and its sed knows no \r or \x1b.
+test_action_log_works_without_setpriv() (
+	local probe_dir="$TEST_HARNESS_ROOT/action-log-no-setpriv"
+	local farm="$probe_dir/bin" pid raw waited=0
+	mkdir -p "$farm"
+	ln -s /usr/bin/* "$farm/"
+	rm -f -- "$farm/setpriv"
+	cat >"$probe_dir/writer" <<'EOF'
+set -euo pipefail
+DOTFILES_DIR="$1"
+source "$2/scripts/lib/action_log.sh"
+! command -v setpriv >/dev/null || exit 9
+start_action_log
+printf 'one\rtwo\e[31mred\e[0m\n'
+[[ -z "${3:-}" ]] || { : >"$3"; sleep 30; }
+EOF
+	PATH="$farm" bash "$probe_dir/writer" "$probe_dir" "$REPO_DIR" >/dev/null || return 1
+	[[ "$(<"$(finished_logs "$probe_dir")")" == $'one\ntwored' && -z "$(raw_logs "$probe_dir")" ]] || return 1
+
+	PATH="$farm" bash "$probe_dir/writer" "$probe_dir" "$REPO_DIR" "$probe_dir/ready" >/dev/null &
+	pid=$!
+	while [[ ! -e "$probe_dir/ready" ]]; do sleep 0.05; done
+	raw="$(raw_logs "$probe_dir")"
+	! flock -n "$raw" true || return 1
+	kill -KILL "$pid"
+	wait "$pid" 2>/dev/null || true
+	until flock -n "$raw" true; do
+		((waited++ < 40)) || return 1
+		sleep 0.1
+	done
+)
+
 expect_success 'existing exit handler preserves quoted text, caller arguments and exit status' test_existing_exit_handler_preserves_arguments_and_status
 expect_success 'a child finalizes the log it starts after the module was loaded by its parent' test_a_child_owns_the_log_it_starts
 expect_success 'a starting peer raw capture is not pruned' test_a_starting_peers_raw_capture_is_not_pruned
@@ -281,6 +313,8 @@ expect_success 'overlapping action logs keep separate complete output' test_over
 expect_success 'prune does not delete a live peer raw capture' test_prune_does_not_delete_a_live_peer_raw_capture
 expect_success 'killed writer raw is pruned without harming a peer' test_killed_writer_raw_is_pruned_without_harming_a_peer
 expect_success 'a surviving child does not hang the log finalizer' test_a_surviving_child_does_not_hang_the_finalizer
+
+expect_success 'the log is written and its lock released without setpriv' test_action_log_works_without_setpriv
 
 test_harness_cleanup
 finish_tests

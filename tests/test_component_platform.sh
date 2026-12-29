@@ -35,7 +35,7 @@ in_mac() {
 		export DOTFILES_SOURCE_ONLY=1
 		set --
 		source "'"$ROOT"'/scripts/install.sh"
-		start_action_log() { LOG_FILE=none; }
+		LOG_DIR="$HOME/log"
 		dotfiles_repo_gate() { :; }
 		'"$code"'
 	' </dev/null 2>&1

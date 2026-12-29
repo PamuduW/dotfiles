@@ -23,34 +23,38 @@ _ACTION_LOG_OWNER=$BASHPID
 
 # Turn a raw tee'd terminal capture into a readable log: carriage returns become
 # newlines, CSI and OSC escape sequences are dropped, trailing blanks trimmed.
-# GNU sed only (Debian/Ubuntu target).
+# Bash writes the control characters, because only GNU sed knows \r and \x1b.
 _clean_log_stream() {
-	sed -u \
-		-e 's/\r/\n/g' \
-		-e 's/\x1b\[[0-9;?]*[ -/]*[@-~]//g' \
-		-e 's/\x1b\][^\x07]*\(\x07\|\x1b\\\)//g' \
-		-e 's/[[:space:]]*$//'
+	LC_ALL=C sed \
+		-e $'s,\r,\\\n,g' \
+		-e $'s,\x1b\\[[0-9;?]*[ -/]*[@-~],,g' \
+		-e $'s,\x1b\\][^\x07\x1b]*\x07,,g' \
+		-e $'s,\x1b\\][^\x07\x1b]*\x1b\\\\,,g' \
+		-e 's,[[:space:]]*$,,'
 }
 
 # A child cannot set FD_CLOEXEC on the logger's fds, and those fds are
 # inherited by tee/sleep/apt. Hold the exclusive lock in a dedicated process
-# that dies with the logger (setpriv --pdeathsig) and never execs a child.
+# that dies with the logger and never execs a child. setpriv --pdeathsig does
+# that at once; macOS has no counterpart, so there the holder checks every second
+# whether the logger is still its parent.
 _action_log_start_lock() {
-	local status=''
-	command -v setpriv >/dev/null 2>&1 || return 1
+	local status='' owner="$BASHPID"
+	local -a die_with_logger=()
+	! command -v setpriv >/dev/null 2>&1 || die_with_logger=(setpriv --pdeathsig KILL)
 	command -v perl >/dev/null 2>&1 || return 1
 	# The perl program is passed as a literal; $ARGV is perl, not bash.
 	# shellcheck disable=SC2016
 	exec {_ACTION_LOG_LOCK_RD}< <(
-		exec setpriv --pdeathsig KILL perl -e '
+		exec "${die_with_logger[@]}" perl -e '
 			use Fcntl qw(LOCK_EX O_RDWR);
 			sysopen(my $fh, $ARGV[0], O_RDWR) or exit 1;
 			flock($fh, LOCK_EX) or exit 1;
 			select STDOUT;
 			$| = 1;
 			print "locked\n";
-			sleep;
-		' -- "$RAW_LOG_FILE"
+			sleep 1 while getppid() == $ARGV[1];
+		' -- "$RAW_LOG_FILE" "$owner"
 	)
 	_ACTION_LOG_LOCK_PID=$!
 	IFS= read -r -t 5 status <&"${_ACTION_LOG_LOCK_RD}" || status=''
