@@ -20,15 +20,20 @@ if ! declare -F chrome_headless_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
+if ! declare -F linux_release_arch >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 CHROME_HEADLESS_VERSIONS_URL='https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
 CHROME_HEADLESS_LABEL='Chrome headless shell'
 
 chrome_headless_platform() {
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) printf '%s\n' linux64 ;;
-	aarch64 | arm64) printf '%s\n' linux-arm64 ;;
-	*) return 1 ;;
+	local arch
+	arch="$(linux_release_arch)" || return 1
+	case "$arch" in
+	amd64) printf '%s\n' linux64 ;;
+	arm64) printf '%s\n' linux-arm64 ;;
 	esac
 }
 

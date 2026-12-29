@@ -24,7 +24,7 @@
 # combination even though the shared side only gained something. The shared
 # checkout must declare at least this revision; an older one is a loud stop,
 # not a warning.
-DOTFILES_SHARED_CONTRACT_REQUIRED=5
+DOTFILES_SHARED_CONTRACT_REQUIRED=6
 
 DOTFILES_SHARED_URL='https://github.com/PamuduW/dotfiles-shared'
 
@@ -57,13 +57,15 @@ dotfiles_shared_resolve() {
 
 	if [[ -z "$found" ]]; then
 		_dotfiles_shared_err "no dotfiles-shared checkout found. Looked in:"
-		local -A seen=()
+		# A string, not an associative array: on a Mac this can still be
+		# running in the system's Bash 3.2.
+		local seen='|'
 		for candidate in "${candidates[@]}"; do
 			# The sibling and the $HOME default are the same path when the
 			# repository sits directly in $HOME; listing it twice reads as a
 			# bug in the message rather than one place that was checked.
-			[[ -n "${seen[$candidate]:-}" ]] && continue
-			seen[$candidate]=1
+			[[ "$seen" == *"|$candidate|"* ]] && continue
+			seen="$seen$candidate|"
 			printf '    %s\n' "$candidate" >&2
 		done
 		printf '  Clone it beside this repository, then rerun:\n' >&2

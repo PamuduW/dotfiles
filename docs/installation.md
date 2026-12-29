@@ -28,6 +28,24 @@ Token setup is optional. Choosing **Back** without saving, or running without
 a terminal and without a configured token, continues with GitHub's
 unauthenticated rate limit. A GitLab token does not raise GitHub's limits.
 
+### macOS (in progress)
+
+macOS support is incomplete and has not been tested on a real Mac. Only Agentbot
+can be selected. Dotfiles actions that check, install, update or link components
+stop with a message and change nothing.
+
+Apple Silicon and [Homebrew](https://brew.sh) are required. Bootstrap installs
+nothing itself. It stops before cloning and prints the command for whatever is
+missing from this list:
+
+```bash
+brew install bash coreutils flock git grep python3
+```
+
+Agentbot also needs Node.js. macOS ships Bash 3.2, so a piped run prints a second
+command that uses Homebrew's Bash. GNU tools go first on `PATH` only inside
+Dotfiles and Agentbot processes; your own shell is not changed.
+
 ### GitHub SSH for the memory vault
 
 When the memory URL uses `git@github.com:...` or `ssh://git@github.com/...`,

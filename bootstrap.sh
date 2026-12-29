@@ -9,7 +9,10 @@
 # both installers load from), then hand off to the installers
 # that already live in them. It contains no component logic, no agent
 # configuration, and delegates optional GitHub token setup to the shared token
-# screen. Its only direct system installation is Git.
+# screen. Its only direct system installation is Git, and only on Debian or
+# Ubuntu: on a Mac it installs nothing and names the commands to run.
+#
+# A Mac starts this in Bash 3.2, which must be able to parse the whole file.
 #
 # Documented in docs/installation.md.
 set -euo pipefail
@@ -101,12 +104,70 @@ ask() {
 	ANSWER="${reply:-$default}"
 }
 
+# --- macOS ---------------------------------------------------------------------
+
+is_macos() { [[ "$(uname -s 2>/dev/null)" == Darwin ]]; }
+
+# Reach a modern Bash with working Git and Python, or stop with nothing written.
+# macos_session.sh in the shared library does the same for the installers; this
+# copy exists because that file has not been cloned yet. Homebrew's directory is
+# inspected rather than PATH, since Apple's own git and python3 can be
+# placeholders that open an install dialog.
+prepare_macos() {
+	local prefix="${BOOTSTRAP_MACOS_PREFIX:-/opt/homebrew}" missing='' script="${BASH_SOURCE[0]:-}"
+	if [[ "$(uname -m)" != arm64 ]]; then
+		if [[ "$(PATH="$PATH:/usr/sbin" sysctl -n sysctl.proc_translated 2>/dev/null)" == 1 ]]; then
+			err 'this shell runs under Rosetta. Start a native one, then rerun: arch -arm64 bash'
+		else
+			err 'only Apple Silicon Macs are supported.'
+		fi
+		return 1
+	fi
+	[[ -x "${HOMEBREW_PREFIX:-}/bin/brew" ]] && prefix="$HOMEBREW_PREFIX"
+
+	[[ -x "$prefix/bin/bash" ]] || missing="$missing bash"
+	[[ -d "$prefix/opt/coreutils/libexec/gnubin" ]] || missing="$missing coreutils"
+	[[ -x "$prefix/bin/flock" ]] || missing="$missing flock"
+	[[ -x "$prefix/bin/git" ]] || missing="$missing git"
+	[[ -d "$prefix/opt/grep/libexec/gnubin" ]] || missing="$missing grep"
+	[[ -x "$prefix/bin/python3" ]] || missing="$missing python3"
+	if [[ ! -x "$prefix/bin/brew" ]]; then
+		err 'Homebrew is required. Install it from https://brew.sh, then run:'
+		printf '    %s/bin/brew install%s\n' "$prefix" "$missing" >&2
+		return 1
+	fi
+	if [[ -n "$missing" ]]; then
+		err 'some required Homebrew packages are missing. Run this, then rerun:'
+		printf '    %s/bin/brew install%s\n' "$prefix" "$missing" >&2
+		return 1
+	fi
+
+	if ((${BOOTSTRAP_BASH_MAJOR:-${BASH_VERSINFO[0]}} < 5)); then
+		if [[ -n "${_BOOTSTRAP_BASH_RESTARTED:-}" ]]; then
+			err "$prefix/bin/bash is still older than 5. Run: $prefix/bin/brew upgrade bash"
+			return 1
+		fi
+		# Piped in, there is no file to start again.
+		if [[ ! -f "$script" ]]; then
+			err 'this Bash is too old. Rerun with the one from Homebrew:'
+			printf '    curl -fsSL %s | %s/bin/bash\n' \
+				'https://raw.githubusercontent.com/PamuduW/dotfiles/main/bootstrap.sh' "$prefix" >&2
+			return 1
+		fi
+		_BOOTSTRAP_BASH_RESTARTED=1 BOOTSTRAP_BASH_MAJOR='' exec "$prefix/bin/bash" "$script"
+	fi
+	unset _BOOTSTRAP_BASH_RESTARTED
+	# Without the GNU names: the installers add those for themselves.
+	PATH="$prefix/bin:$PATH"
+	export PATH
+}
+
 # --- preflight ---------------------------------------------------------------
 
 preflight() {
 	local missing=()
 	step 'Preflight'
-	if ! { [[ -r /etc/os-release ]] && grep -qiE 'debian|ubuntu' /etc/os-release; }; then
+	if ! is_macos && ! { [[ -r /etc/os-release ]] && grep -qiE 'debian|ubuntu' /etc/os-release; }; then
 		missing+=('a Debian or Ubuntu userland (this setup targets WSL Ubuntu)')
 	fi
 	has curl || missing+=('curl')
@@ -140,6 +201,11 @@ choose_targets() {
 		msg ''
 		ask '  Choice [1]: ' 1
 		choice="$ANSWER"
+	fi
+	# Before anything is cloned, rather than when the Dotfiles installer refuses.
+	if is_macos && [[ "${choice:-1}" == [12] ]]; then
+		err 'Dotfiles components are not available on macOS yet. Rerun and choose 3, Agentbot only.'
+		return 1
 	fi
 	SELECTION="${choice:-1}"
 	case "$choice" in
@@ -302,6 +368,13 @@ agentbot_prerequisites() {
 	# Agentbot's installer needs these, and Dotfiles is what provides them. Name
 	# the component rather than the binary so the fix is obvious.
 	local missing=()
+	if is_macos; then
+		# Agentbot puts its Python packages in its own environment, and
+		# prepare_macos already found Python.
+		has node && has npx && return 0
+		err 'Agentbot needs Node.js. Install it with "brew install node" or your own version manager, then rerun.'
+		return 1
+	fi
 	has python3 || missing+=('python3 (Dotfiles component: python)')
 	python3 -c 'import yaml' >/dev/null 2>&1 || missing+=('PyYAML (Dotfiles component: python)')
 	has node || missing+=('node (Dotfiles component: nodejs)')
@@ -787,6 +860,9 @@ start_new_shell() {
 
 main() {
 	local failed=0
+	if is_macos; then
+		prepare_macos || return 1
+	fi
 	# Report whatever happened, including on failure: a run that dies with no
 	# summary leaves the operator guessing which steps ran.
 	trap print_summary EXIT

@@ -13,13 +13,13 @@ if ! declare -F boost_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
+if ! declare -F linux_release_arch >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 boost_platform_arch() {
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) printf '%s\n' amd64 ;;
-	aarch64 | arm64) printf '%s\n' arm64 ;;
-	*) return 1 ;;
-	esac
+	linux_release_arch
 }
 
 check_boost_cli() {

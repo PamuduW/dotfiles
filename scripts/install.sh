@@ -39,6 +39,16 @@ fi
 # shellcheck disable=SC2034  # Consumed by sourced component/install modules.
 PKG_FILE="$DOTFILES_DIR/packages/packages.txt"
 
+# shellcheck source=scripts/lib/shared_resolve.sh
+source "$DOTFILES_DIR/scripts/lib/shared_resolve.sh"
+dotfiles_shared_require "$DOTFILES_DIR" || exit 1
+# shellcheck source=/dev/null
+source "$DOTFILES_SHARED_LIB/macos_session.sh"
+macos_session_enter "${BASH_SOURCE[0]}" "$@" || exit 1
+
+# shellcheck source=scripts/lib/component_platform.sh
+source "$DOTFILES_DIR/scripts/lib/component_platform.sh"
+
 # shellcheck source=scripts/lib/action_log.sh
 source "$DOTFILES_DIR/scripts/lib/action_log.sh"
 
@@ -144,12 +154,13 @@ _dotfiles_dispatch_mode() {
 }
 
 main() {
-	if ! command -v apt-get >/dev/null 2>&1; then
+	local mode=""
+
+	# A Mac has no APT and no components yet; the menu still opens there.
+	if components_supported_here 2>/dev/null && ! command -v apt-get >/dev/null 2>&1; then
 		echo "Error: apt-get not found. This installer targets Debian/Ubuntu." >&2
 		exit 1
 	fi
-
-	local mode=""
 
 	# Reset, then set from the flag alone. An exported DOTFILES_FORCE_REINSTALL
 	# would otherwise force every non-interactive run silently -- the hazard
@@ -189,10 +200,12 @@ main() {
 			main_menu_loop
 			return 0
 		fi
+		components_supported_here || return 1
 		run_initial_setup_flow
 		return $?
 	fi
 
+	components_supported_here || return 1
 	_dotfiles_dispatch_mode "$mode"
 }
 

@@ -113,6 +113,14 @@ _main_menu_dispatch_optional() {
 
 _main_menu_dispatch() {
 	case "$1" in
+	status | install | update | full_update | restow)
+		if ! components_supported_here; then
+			ui_pause
+			return 1
+		fi
+		;;
+	esac
+	case "$1" in
 	status)
 		_main_menu_run_direct_action run_status_action
 		;;

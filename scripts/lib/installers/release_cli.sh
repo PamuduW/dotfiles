@@ -21,16 +21,20 @@ if ! declare -F release_cli_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
+if ! declare -F linux_release_arch >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 # release_cli_asset_name <key> [tag]: without a tag, a {version} placeholder
 # is left for the release metadata to fill.
 release_cli_asset_name() {
 	local key="$1" tag="${2:-}" asset arch triple arch_word arch_bits suffix
 	asset="$(release_cli_field "$key" asset)" || return 1
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) arch=amd64 triple=x86_64 arch_word=64-bit arch_bits=64bit suffix='' ;;
-	aarch64 | arm64) arch=arm64 triple=aarch64 arch_word=arm64 arch_bits=ARM64 suffix=_aarch64 ;;
-	*) return 1 ;;
+	arch="$(linux_release_arch)" || return 1
+	case "$arch" in
+	amd64) triple=x86_64 arch_word=64-bit arch_bits=64bit suffix='' ;;
+	arm64) triple=aarch64 arch_word=arm64 arch_bits=ARM64 suffix=_aarch64 ;;
 	esac
 	asset="${asset//\{arch\}/$arch}"
 	asset="${asset//\{triple\}/$triple}"

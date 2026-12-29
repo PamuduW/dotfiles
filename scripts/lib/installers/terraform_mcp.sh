@@ -11,6 +11,11 @@
 # the zip is trusted. Dotfiles owns the executable and nothing else: no
 # Terraform Cloud token, no ~/.terraform.d configuration, no MCP registration.
 
+if ! declare -F linux_release_arch >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 TERRAFORM_MCP_KEY_FINGERPRINT=C874011F0AB405110D02105534365D9472D7468F
 TERRAFORM_MCP_KEY_URL=https://www.hashicorp.com/.well-known/pgp-key.txt
 TERRAFORM_MCP_API=https://api.releases.hashicorp.com/v1/releases/terraform-mcp-server/latest
@@ -53,12 +58,7 @@ terraform_mcp_installed_tag() {
 }
 
 terraform_mcp_arch() {
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) printf 'amd64\n' ;;
-	aarch64 | arm64) printf 'arm64\n' ;;
-	*) return 1 ;;
-	esac
+	linux_release_arch
 }
 
 # The latest stable version, such as 1.4.1.

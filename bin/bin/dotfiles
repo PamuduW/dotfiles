@@ -4,6 +4,17 @@ set -euo pipefail
 _script="$(readlink -f "${BASH_SOURCE[0]}")"
 DOTFILES_DIR="$(dirname "$(dirname "$(dirname "$_script")")")"
 
+# Shared code lives in the dotfiles-shared checkout. Resolve it before the
+# module list is walked, so a missing checkout names itself and the clone that
+# fixes it rather than reporting a path this repository no longer owns.
+# shellcheck source=scripts/lib/shared_resolve.sh
+source "${DOTFILES_DIR}/scripts/lib/shared_resolve.sh"
+dotfiles_shared_require "$DOTFILES_DIR" || exit 1
+
+# shellcheck source=/dev/null
+source "$DOTFILES_SHARED_LIB/macos_session.sh"
+macos_session_enter "${BASH_SOURCE[0]}" "$@" || exit 1
+
 declare -A _DOTFILES_LOADED_MODULES=()
 
 _dotfiles_source_module() {
@@ -18,16 +29,10 @@ _dotfiles_source_module() {
 	_DOTFILES_LOADED_MODULES["$path"]=1
 }
 
-# Shared code lives in the dotfiles-shared checkout. Resolve it before the
-# module list is walked, so a missing checkout names itself and the clone that
-# fixes it rather than reporting a path this repository no longer owns.
-# shellcheck source=scripts/lib/shared_resolve.sh
-source "${DOTFILES_DIR}/scripts/lib/shared_resolve.sh"
-dotfiles_shared_require "$DOTFILES_DIR" || exit 1
-
 _dotfiles_source_module "${DOTFILES_SHARED_LIB}/py_service.sh"
 _dotfiles_source_module "${DOTFILES_SHARED_LIB}/tui/report_table.sh"
 _dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/command_metadata.sh"
+_dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/component_platform.sh"
 
 _dotfiles_use_color() {
 	[[ -n "${NO_COLOR:-}" ]] && return 1
@@ -350,6 +355,9 @@ main() {
 	handler="${DOTFILES_COMMAND_HANDLERS[$command]:-}"
 	if [[ -n "$handler" ]]; then
 		shift
+		case "$command" in
+		status | doctor | update | full-update | restow) components_supported_here || return 1 ;;
+		esac
 		dotfiles_load_command "$command" || return 1
 		"$handler" "$@"
 	else
