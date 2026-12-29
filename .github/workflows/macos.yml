@@ -1,0 +1,128 @@
+name: macOS startup
+
+# What a simulated Mac cannot prove: the system Bash 3.2, BSD tools, Homebrew's
+# real layout, and an Agentbot install. Started by hand, or by a push that
+# changes this file, which allows a run before the file reaches main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths: ['.github/workflows/macos.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: dotfiles
+      # Agentbot's and the shared library's working branch, not main: this runs
+      # before a line of work is stable.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: PamuduW/dotfiles-shared
+          ref: development
+          path: dotfiles-shared
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: PamuduW/agentbot
+          ref: development
+          path: agentbot
+
+      - name: This is an arm64 Mac with the system Bash
+        run: |
+          sw_vers
+          test "$(uname -s) $(uname -m)" = 'Darwin arm64'
+          /bin/bash -c 'echo "system Bash $BASH_VERSION"; ((BASH_VERSINFO[0] == 3))'
+          /bin/bash -c 'source dotfiles-shared/scripts/lib/shared/platform.sh && platform_os && platform_arch && platform_environment'
+
+      - name: A Rosetta shell is refused
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo '::notice::Rosetta is not installed on this runner; not tested.'
+            exit 0
+          fi
+          if output="$(arch -x86_64 /bin/bash dotfiles/bootstrap.sh </dev/null 2>&1)"; then exit 1; fi
+          echo "$output"
+          grep -q 'Rosetta' <<<"$output"
+
+      # An empty prefix stands in for a Mac without Homebrew.
+      - name: Without Homebrew, bootstrap stops before writing
+        run: |
+          mkdir "$RUNNER_TEMP/bare"
+          for way in file pipe; do
+            run=(env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP/bare"
+              BOOTSTRAP_MACOS_PREFIX=/nonexistent BOOTSTRAP_SELECTION=3 /bin/bash)
+            if [ "$way" = file ]; then
+              ! output="$("${run[@]}" dotfiles/bootstrap.sh </dev/null 2>&1)" || exit 1
+            else
+              ! output="$("${run[@]}" <dotfiles/bootstrap.sh 2>&1)" || exit 1
+            fi
+            echo "$output"
+            grep -q 'https://brew.sh' <<<"$output"
+            test -z "$(ls -A "$RUNNER_TEMP/bare")"
+          done
+
+      - name: Install the documented prerequisites
+        run: |
+          brew install bash coreutils flock git grep python3
+          node --version
+
+      - name: Launchers restart from the system Bash
+        run: |
+          for launcher in dotfiles/bin/bin/dotfiles agentbot/bin/agentbot agentbot/install.sh; do
+            echo "== $launcher"
+            env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP" NO_COLOR=1 \
+              /bin/bash "$launcher" help
+          done
+
+      - name: A piped bootstrap names Homebrew's Bash
+        run: |
+          ! output="$(env BOOTSTRAP_SELECTION=3 /bin/bash <dotfiles/bootstrap.sh 2>&1)" || exit 1
+          echo "$output"
+          grep -q '| /opt/homebrew/bin/bash' <<<"$output"
+
+      # Homebrew's Bash with Apple's stat and shasum: how the token file is read
+      # before a session has put GNU tools on PATH.
+      - name: Token storage with the system tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/token"
+          # shellcheck disable=SC2016  # Expanded by the child shell.
+          env -u GITHUB_TOKEN PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$RUNNER_TEMP/token" \
+            XDG_CONFIG_HOME="$RUNNER_TEMP/token/config" /opt/homebrew/bin/bash -euo pipefail -c '
+              source dotfiles-shared/scripts/lib/shared/github_token.sh
+              dir="$HOME/mode"; mkdir "$dir"
+              chmod 700 "$dir"; test "$(_github_token_mode "$dir")" = 700
+              chmod 2700 "$dir"; test "$(_github_token_mode "$dir")" = 2700
+              test "$(printf abc | _github_token_sha256)" = \
+                ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+            '
+
+      - name: Agentbot installs, updates and reruns
+        env:
+          NO_COLOR: '1'
+          BOOTSTRAP_SELECTION: '3'
+        run: |
+          set -o pipefail
+          mkdir "$RUNNER_TEMP/home"
+          for run in first second; do
+            env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME HOME="$RUNNER_TEMP/home" \
+              BOOTSTRAP_AGENTBOT_URL="$GITHUB_WORKSPACE/agentbot" \
+              BOOTSTRAP_SHARED_URL="$GITHUB_WORKSPACE/dotfiles-shared" \
+              /bin/bash dotfiles/bootstrap.sh </dev/null 2>&1 | tee "$RUNNER_TEMP/$run.log"
+            for phase in install update; do
+              grep -Eq "^[[:space:]]+[0-9]+m [0-9]+s[[:space:]]+agentbot ${phase}$" "$RUNNER_TEMP/$run.log"
+            done
+          done
+          "$RUNNER_TEMP/home/agentbot/.venv/bin/python" --version
