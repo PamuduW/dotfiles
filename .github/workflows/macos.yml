@@ -25,20 +25,13 @@ jobs:
         with:
           persist-credentials: false
           path: dotfiles
-      # Agentbot's and the shared library's working branch, not main: this runs
-      # before a line of work is stable.
+      # The working branch, not main: this runs before a line of work is stable.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: PamuduW/dotfiles-shared
           ref: development
           path: dotfiles-shared
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          repository: PamuduW/agentbot
-          ref: development
-          path: agentbot
 
       - name: This is an arm64 Mac with the system Bash
         run: |
@@ -110,6 +103,8 @@ jobs:
                 ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
             '
 
+      # Agentbot updates itself only from its real origin, so it is cloned from
+      # GitHub. Bootstrap reuses the checkout and clones the shared library.
       - name: Agentbot installs, updates and reruns
         if: ${{ !cancelled() }}
         env:
@@ -117,11 +112,9 @@ jobs:
           BOOTSTRAP_SELECTION: '3'
         run: |
           set -o pipefail
-          mkdir "$RUNNER_TEMP/home"
+          git clone -q -b development https://github.com/PamuduW/agentbot "$RUNNER_TEMP/home/agentbot"
           for run in first second; do
             env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME HOME="$RUNNER_TEMP/home" \
-              BOOTSTRAP_AGENTBOT_URL="$GITHUB_WORKSPACE/agentbot" \
-              BOOTSTRAP_SHARED_URL="$GITHUB_WORKSPACE/dotfiles-shared" \
               /bin/bash dotfiles/bootstrap.sh </dev/null 2>&1 | tee "$RUNNER_TEMP/$run.log"
             for phase in install update; do
               grep -Eq "^[[:space:]]+[0-9]+m [0-9]+s[[:space:]]+agentbot ${phase}$" "$RUNNER_TEMP/$run.log"
