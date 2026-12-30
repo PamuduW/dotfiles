@@ -156,11 +156,12 @@ jobs:
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
           grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
-          grep -q '23 component(s) look good' "$RUNNER_TEMP/components-1.log"
+          grep -q '27 component(s) look good' "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '23 component(s) look good' "$RUNNER_TEMP/components-2.log"
-          if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log"; then
+          grep -q '27 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          # asdf is asked for the latest Go each time, and keeps the one it has.
+          if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log" | grep -v 'Install Go latest via asdf'; then
             echo 'The second install was not a no-op.'
             exit 1
           fi
@@ -235,10 +236,23 @@ jobs:
           check 'browser build' "$(file -b "$HOME/.local/share/chrome-headless-shell/chrome-headless-shell")" 'Mach-O 64-bit executable arm64'
           mmdc -q -i drawing.mmd -o drawing.svg
           check mermaid "$(grep -c '<svg' drawing.svg)" 1
-          for tool in agent codex claude agy; do
+          mkdir go-check && printf 'package main\nfunc main() { println("built") }\n' >go-check/main.go
+          (cd go-check && go mod init fixture >/dev/null 2>&1 && go build -o hello .)
+          check go "$(go-check/hello 2>&1)" built
+          check 'go build' "$(file -b go-check/hello)" 'Mach-O 64-bit executable arm64'
+          mkdir env-check && echo 'export FROM_ENVRC=yes' >env-check/.envrc
+          check 'direnv blocks' "$(direnv exec env-check true >/dev/null 2>&1; echo $?)" 1
+          direnv allow env-check
+          check 'direnv allows' "$(direnv exec env-check printenv FROM_ENVRC 2>/dev/null)" yes
+          mkdir graph-check && printf 'def alpha():\n    return beta()\n\ndef beta():\n    return 1\n' >graph-check/app.py
+          (cd graph-check && graphify update . >../graphify.log 2>&1) || tail -20 graphify.log
+          check graphify "$(grep -c '"nodes"' graph-check/graphify-out/graph.json)" 1
+          call='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}'
+          check 'terraform mcp' "$( (echo "$call"; sleep 3) | terraform-mcp-server stdio --toolsets registry 2>/dev/null | grep -c '"serverInfo"')" 1
+          for tool in agent codex claude agy direnv terraform-mcp-server; do
             check "$tool" "$("$tool" --version | grep -cE '[0-9]+\.[0-9]+\.[0-9]+')" 1
           done
-          for tool in codex claude agy; do
+          for tool in codex claude agy direnv terraform-mcp-server; do
             check "$tool build" "$(file -bL "$(type -P "$tool")")" 'Mach-O 64-bit executable arm64'
           done
           check 'playwright page' "$(playwright-cli open "$page" | grep -c 'Page Title: Fixture')" 1

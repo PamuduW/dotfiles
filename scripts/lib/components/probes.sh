@@ -972,6 +972,12 @@ _comp_probe_go() {
 	local timeout_seconds="${COMP_PROBE_TIMEOUT_SECONDS:-3}"
 	local go_present=0 go_rc=0 go_raw=''
 	local asdf_present=0 asdf_rc=0 asdf_raw=''
+	local PATH="$PATH"
+
+	# A shell that did not read .bashrc still has the Go that asdf installed.
+	if ! command -v asdf >/dev/null 2>&1 && [[ -x "$HOME/.asdf/bin/asdf" ]]; then
+		PATH="$HOME/.asdf/bin:$HOME/.asdf/shims:$PATH"
+	fi
 
 	if command -v go >/dev/null 2>&1; then
 		go_present=1

@@ -8,6 +8,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
 # shellcheck source=scripts/lib/tool_resolve.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tool_resolve.sh"
 
+if ! declare -F platform_os >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 install_node_via_nvm() {
 	local NVM_DIR="${HOME}/.nvm"
 	local NVM_MIN_NODE="24"
@@ -67,7 +72,8 @@ ensure_asdf_installed() {
 			return 1
 		}
 
-		local arch
+		local os arch
+		os="$(platform_os)" || return 1
 		case "$(uname -m)" in
 		x86_64 | amd64) arch="amd64" ;;
 		aarch64 | arm64) arch="arm64" ;;
@@ -85,7 +91,7 @@ ensure_asdf_installed() {
 			return 1
 		}
 
-		tarball_name="asdf-v${tag}-linux-${arch}.tar.gz"
+		tarball_name="asdf-v${tag}-${os}-${arch}.tar.gz"
 		tarball_url="https://github.com/asdf-vm/asdf/releases/download/v${tag}/${tarball_name}"
 		command -v sha256sum >/dev/null 2>&1 || {
 			echo "  sha256sum is required to verify the asdf release." >&2
@@ -99,7 +105,7 @@ ensure_asdf_installed() {
 		tmp="$(mktemp -d "$asdf_dir/bin/.asdf.XXXXXX")" || return 1
 		trap '[[ -n "${tmp:-}" ]] && rm -rf -- "$tmp"' RETURN
 		if ! github_curl -fsSL -o "$tmp/asdf.tar.gz" "$tarball_url"; then
-			echo "  Failed to download asdf. Check TLS trust in WSL or retry after fixing CA certificates." >&2
+			echo "  Failed to download asdf. Check TLS trust, or retry after fixing CA certificates." >&2
 			return 1
 		fi
 		actual_sha256="$(sha256sum "$tmp/asdf.tar.gz" | awk '{print $1}')"
@@ -450,7 +456,7 @@ install_powershell() {
 }
 
 install_direnv() (
-	local arch asset json metadata latest expected installed='' tmp='' actual
+	local os arch asset json metadata latest expected installed='' tmp='' actual
 	local bin_path="$HOME/.local/bin/direnv"
 	for prerequisite in curl python3 sha256sum; do
 		command -v "$prerequisite" >/dev/null 2>&1 || {
@@ -458,6 +464,7 @@ install_direnv() (
 			return 1
 		}
 	done
+	os="$(platform_os)" || return 1
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;
@@ -468,7 +475,7 @@ install_direnv() (
 		return 1
 		;;
 	esac
-	asset="direnv.linux-$arch"
+	asset="direnv.$os-$arch"
 	json="$(github_api_release_json direnv/direnv)" || return 1
 	metadata="$(python3 -c '
 import json, re, sys

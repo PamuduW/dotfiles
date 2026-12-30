@@ -80,7 +80,9 @@ ensure_graphify_uv() {
 		echo "  Failed to download the official uv installer." >&2
 		return 1
 	fi
-	if ! _run_quiet_command 'uv installer' sh "$tmp"; then
+	# It would add ~/.local/bin to the shell files, and ~/.bashrc links into this
+	# repository. The stowed .bashrc has that entry already.
+	if ! _run_quiet_command 'uv installer' env UV_NO_MODIFY_PATH=1 sh "$tmp"; then
 		rm -f -- "$tmp"
 		echo "  The official uv installer failed." >&2
 		return 1

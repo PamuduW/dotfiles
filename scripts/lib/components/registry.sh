@@ -213,6 +213,7 @@ comp_define python \
 comp_define graphify_cli \
 	--label 'Graphify CLI' \
 	--plan 'Graphify CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'uv tool install graphifyy (optional)' \
 	--depends 'python' \
 	--order 3 \
@@ -236,6 +237,7 @@ comp_define powershell \
 comp_define go \
 	--label 'Go (asdf)' \
 	--plan 'Go' \
+	--platforms 'wsl linux macos' \
 	--detail 'asdf golang latest' \
 	--order 5 \
 	--desc $'Installs latest Go via asdf and sets it for the user.\nThe selected Go version is available to shells and Go-based tools.'
@@ -251,6 +253,7 @@ comp_define nodejs \
 comp_define direnv \
 	--label 'direnv (env loader + shell hook)' \
 	--plan 'direnv' \
+	--platforms 'wsl linux macos' \
 	--detail 'install/update + bash hook' \
 	--order 13 \
 	--desc $'Installs or updates direnv to ~/.local/bin via the official installer.\nThe stowed .bashrc provides the direnv Bash hook.'
@@ -353,6 +356,7 @@ comp_define infracost \
 comp_define terraform_mcp \
 	--label 'Terraform MCP server (registry docs for agents)' \
 	--plan 'Terraform MCP server' \
+	--platforms 'wsl linux macos' \
 	--detail 'signed HashiCorp release' \
 	--order 6 \
 	--desc $'Installs HashiCorp\'s terraform-mcp-server to ~/.local/bin after verifying\nits SHA256SUMS signature against HashiCorp\'s release key, by fingerprint. Agentbot\nregisters it with only the public registry toolset; no Terraform Cloud token.'

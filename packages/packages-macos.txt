@@ -9,6 +9,7 @@ coreutils  # GNU file, shell and text utilities
 flock  # File locking for shell scripts
 git  # Distributed version control client
 grep  # GNU grep
+gnupg  # Signature checks for downloaded releases; Linux has it already
 bash-completion@2  # Programmable completion definitions for Bash
 stow  # Symlink-farm manager for dotfiles
 shellcheck  # Static analysis for shell scripts

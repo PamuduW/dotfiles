@@ -63,7 +63,8 @@ if [[ "$OSTYPE" == darwin* ]]; then
 		esac
 		;;
 	esac
-	for _dotfiles_dir in "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/bin" "$_dotfiles_node" "$HOME/bin" "$HOME/.local/bin"; do
+	for _dotfiles_dir in "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/bin" "$_dotfiles_node" "$HOME/bin" "$HOME/.local/bin" \
+		"$HOME/.asdf/shims" "$HOME/.asdf/bin"; do
 		[ -d "$_dotfiles_dir" ] && __dotfiles_path_first "$_dotfiles_dir"
 	done
 	unset _dotfiles_dir _dotfiles_node

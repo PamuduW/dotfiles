@@ -27,13 +27,15 @@ left, so none of them decides availability for itself. `wsl_conf` is WSL only.
 On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
 `lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
 `infracost`, `python`, `nodejs`, `chrome_headless`, the four npm tools,
-`cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`,
+`cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `graphify_cli`,
+`go`, `direnv`, `terraform_mcp`,
 `git_credential` and `dotfiles`. The GitHub CLI
 comes with `system_packages` there. `python` installs pipx from Homebrew and the
 common libraries into your own library folder. A login Bash that an agent or
 editor starts without a terminal stops before nvm loads, so there `.bashrc`
 puts Node on `PATH` itself: the nvm version already on it, or the exact default
-Dotfiles pins. A default such as `lts/*` is left to nvm.
+Dotfiles pins. A default such as `lts/*` is left to nvm. Go from asdf is on
+`PATH` there too; direnv's hook runs only in interactive shells.
 The shell files apply in Homebrew's Bash; see
 [macOS installation](installation.md#macos-in-progress). `clip` and `ex` use the
 Mac clipboard and Finder, and the offline labs refuse to open because they need
