@@ -16,6 +16,10 @@ if ! declare -F py_service_available >/dev/null 2>&1; then
 	source "$DOTFILES_SHARED_LIB/py_service.sh"
 fi
 
+# macOS verifies a program the first time it starts, and yt-dlp unpacks itself
+# every time, so the usual limit of 3 seconds reports working tools as stalled.
+[[ "$OSTYPE" != darwin* ]] || : "${COMP_PROBE_TIMEOUT_SECONDS:=10}"
+
 _comp_probe_capture() {
 	local output_name="$1" timeout_seconds="$2" captured='' rc
 	shift 2

@@ -127,6 +127,17 @@ test_the_cursor_editor_is_not_the_agent() (
 	[[ "$(cli status _comp_probe_cursor_cli)" == 'installed|2026.12.29-abc' ]]
 )
 
+test_a_slow_first_start_is_not_a_failure() (
+	agents_mac slow
+	mkdir -p -- "$MAC/home/.local/bin"
+	printf '#!/bin/sh\nsleep 3.5\necho 2.1.358\n' >"$MAC/home/.local/bin/claude"
+	chmod +x "$MAC/home/.local/bin/claude"
+	[[ "$(cli status _comp_probe_claude_cli)" == 'installed|2.1.358' ]] || return 1
+	[[ "$(cli status 'COMP_PROBE_TIMEOUT_SECONDS=0.1; _comp_probe_claude_cli')" == *'timed out' ]] || return 1
+	# Elsewhere the limit stays as it was.
+	[[ "$(OSTYPE=linux-gnu bash -c 'source "$1"; echo "${COMP_PROBE_TIMEOUT_SECONDS-unset}"' _ "$ROOT/scripts/lib/components/probes.sh")" == unset ]]
+)
+
 test_a_homebrew_codex_is_kept_and_explained() (
 	agents_mac brew-codex
 	local output rc=0
@@ -161,6 +172,7 @@ test_updates_use_each_vendors_way() (
 
 check 'the agent tools install once and leave shell profiles alone' test_the_agents_install_once_and_leave_profiles_alone
 check 'the Cursor editor is not taken for the Cursor agent' test_the_cursor_editor_is_not_the_agent
+check 'a slow first start on a Mac is not reported as a failure' test_a_slow_first_start_is_not_a_failure
 check 'a Homebrew Codex is kept and explained' test_a_homebrew_codex_is_kept_and_explained
 check 'each agent tool updates in its own way' test_updates_use_each_vendors_way
 

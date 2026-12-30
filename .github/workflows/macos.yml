@@ -156,6 +156,7 @@ jobs:
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
           grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
+          grep -q '23 component(s) look good' "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
           grep -q '23 component(s) look good' "$RUNNER_TEMP/components-2.log"
