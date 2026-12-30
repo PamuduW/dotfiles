@@ -28,7 +28,7 @@ On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
 `lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
 `infracost`, `python`, `nodejs`, `chrome_headless`, the four npm tools,
 `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `graphify_cli`,
-`go`, `direnv`, `terraform_mcp`,
+`go`, `direnv`, `terraform_mcp`, `docker`, `portainer`, `lazydocker`,
 `git_credential` and `dotfiles`. The GitHub CLI
 comes with `system_packages` there. `python` installs pipx from Homebrew and the
 common libraries into your own library folder. A login Bash that an agent or
@@ -248,4 +248,19 @@ IDs. It creates fresh containers stopped. It replaces an outdated container
 only when its data volume, Docker socket, ports, and restart policy match the
 Dotfiles-managed layout. The replacement reuses `portainer_data` and remains
 stopped. A custom layout is preserved and reported for manual review.
+
+## Docker on a Mac
+
+A Docker that is already there is used and left as it is: Docker Desktop,
+OrbStack, Rancher Desktop, Podman Desktop, another `docker` command, a remote
+context, or `DOCKER_HOST`. Otherwise Homebrew installs Colima, the Docker
+command, and the Compose and Buildx plugins, which are linked in
+`~/.docker/cli-plugins`.
+
+Nothing starts by itself, now or at login. Start Docker with `colima start` and
+stop it with `colima stop`; the virtual machine uses 2 processors and 2 GB of
+memory unless you choose otherwise. Selecting Portainer makes the first start,
+because it needs one, and leaves Docker running. Once stopped, Docker stays
+stopped: status says it could not check Portainer, and an install or full update
+skips it. The logging limits set on Linux are not applied to Colima.
 

@@ -17,7 +17,7 @@ test_harness_report_init
 source "$TEST_DIR/lib/macos.sh"
 source "$ROOT/scripts/lib/components/registry.sh"
 
-MAC_COMPONENTS='git_identity system_packages python graphify_cli boost_cli go nodejs direnv lazygit kubeconform tflint zizmor chrome_headless vale yt_dlp trivy infracost terraform_mcp markdownlint_cli2 cspell mermaid_cli playwright_cli cursor_cli codex_cli claude_cli antigravity_cli dotfiles git_credential'
+MAC_COMPONENTS='git_identity system_packages python graphify_cli boost_cli go nodejs direnv docker portainer lazygit kubeconform tflint zizmor chrome_headless vale yt_dlp trivy infracost terraform_mcp markdownlint_cli2 cspell mermaid_cli playwright_cli lazydocker cursor_cli codex_cli claude_cli antigravity_cli dotfiles git_credential'
 
 # on <platform>: reload the registry as that system would.
 on() {
@@ -57,7 +57,7 @@ brew_calls() { grep -c "^$1" "$MAC/state/calls" || true; }
 untouched() { [[ ! -s "$FORBIDDEN" ]] || {
 	cat "$FORBIDDEN" >&2; return 1
 }; }
-system_mac_packages() { all_mac_packages | grep -vx pipx; }
+system_mac_packages() { all_mac_packages | grep -vxE 'pipx|colima|docker|docker-buildx|docker-compose'; }
 all_mac_packages() { sed -n 's/^\([a-z][^ ]*\)  #.*/\1/p' "$ROOT/packages/packages-macos.txt"; }
 
 # --- the registry ---------------------------------------------------------------
@@ -69,9 +69,9 @@ test_each_system_gets_its_components() (
 	on linux
 	[[ "${COMP_KEYS[*]}" == "${wsl/wsl_conf /}" && "${COMP_INSTALL_ORDER[*]}" == "${order/wsl_conf /}" ]] || return 1
 	on macos
-	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 28 && "${#COMP_INSTALL_ORDER[@]}" -eq 28 ]] || return 1
-	[[ "${COMP_LABELS[16]}" == Infracost* ]] || return 1
-	[[ "${COMP_UNAVAILABLE[lazydocker]}" == 'not available on macOS' ]] || return 1
+	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 31 && "${#COMP_INSTALL_ORDER[@]}" -eq 31 ]] || return 1
+	[[ "${COMP_LABELS[18]}" == Infracost* ]] || return 1
+	[[ "${COMP_UNAVAILABLE[obsidian]}" == 'not available on macOS' ]] || return 1
 	comp_registry_init
 	is_on vale && ! is_on wsl_conf && ! is_on git_identity || return 1
 	on ''
@@ -113,7 +113,7 @@ test_update_steps_follow_availability() (
 		source "$ROOT/scripts/lib/updates/repository.sh"
 		update_step_registry_validate || return 1
 		case "$platform" in
-		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew python_libs graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit go shared repository' ]] ;;
+		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew python_libs graphify boost kubeconform tflint zizmor vale yt_dlp trivy infracost terraform_mcp chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli cursor codex claude antigravity lazygit lazydocker go shared repository' ]] ;;
 		*) [[ "${#UPDATE_STEP_KEYS[@]}" -eq 30 && " ${UPDATE_STEP_KEYS[*]} " == ' apt '* && " ${UPDATE_STEP_KEYS[*]} " != *' homebrew '* && " ${UPDATE_STEP_KEYS[*]} " != *' python_libs '* ]] ;;
 		esac || return 1
 	done
@@ -136,7 +136,7 @@ test_status_never_runs_an_excluded_probe() (
 		status_print_suggestions rows || true
 	')" || return 1
 	[[ ! -e "$MAC/home/excluded" && "$(sort "$MAC/home/sent")" == $'dotfiles\ngit_credential\ngit_identity' ]] || return 1
-	[[ "$(grep -c '|' <<<"$output")" -eq 28 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
+	[[ "$(grep -c '|' <<<"$output")" -eq 31 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
 	untouched
 )
 
@@ -144,7 +144,7 @@ test_doctor_runs_from_the_command() (
 	make_mac doctor
 	local output
 	! output="$(on_mac "$ROOT/bin/bin/dotfiles" doctor 2>&1)" || return 1
-	[[ "$output" == *'Needs attention'* && "$output" != *WSL* && "$output" != *Docker* ]] && untouched
+	[[ "$output" == *'Needs attention'* && "$output" != *WSL* && "$output" != *PowerShell* ]] && untouched
 )
 
 test_install_is_complete_and_repeatable() (
@@ -188,9 +188,9 @@ test_offline_and_refused_homebrew_are_reported() (
 test_an_unsupported_request_is_explained_and_counted() (
 	make_mac refused
 	local output rc=0
-	output="$(in_mac 'install_release_cli() { echo "RELEASE $1"; }; main' DOTFILES_COMPONENTS=docker,lazydocker,vale)" || rc=$?
-	[[ "$rc" -eq 4 && "$output" == *'docker was requested but is not available on macOS'* ]] || return 1
-	[[ "$output" == *'Not installed: lazydocker is not available on macOS'* && "$output" == *'RELEASE vale'* ]] && untouched
+	output="$(in_mac 'install_release_cli() { echo "RELEASE $1"; }; main' DOTFILES_COMPONENTS=powershell,obsidian,vale)" || rc=$?
+	[[ "$rc" -eq 4 && "$output" == *'powershell was requested but is not available on macOS'* ]] || return 1
+	[[ "$output" == *'Not installed: obsidian is not available on macOS'* && "$output" == *'RELEASE vale'* ]] && untouched
 )
 
 test_update_touches_only_listed_unpinned_packages() (
@@ -238,7 +238,7 @@ test_full_update_selects_only_what_a_mac_has() (
 		full_update_select_applied_components
 		for key in "${!COMP_ON[@]}"; do ! is_on "$key" || echo "ON $key"; done | sort
 	')" || return 1
-	[[ "$output" == $'ON direnv\nON dotfiles\nON git_credential\nON python\nON system_packages' ]] && untouched
+	[[ "$output" == $'ON direnv\nON docker\nON dotfiles\nON git_credential\nON portainer\nON python\nON system_packages' ]] && untouched
 )
 
 test_restow_is_refused_from_both_places() (
@@ -308,7 +308,7 @@ test_the_mac_package_list_is_usable() (
 		[[ " ${PACKAGE_LIB_NAMES[*]} " == *" $name "* ]] || return 1
 	done
 	make_mac packages
-	[[ "$(on_mac "$ROOT/bin/bin/dotfiles" packages 2>&1)" != *docker* ]]
+	[[ "$(on_mac "$ROOT/bin/bin/dotfiles" packages 2>&1)" != *docker-ce* ]]
 )
 
 check 'WSL, Linux and macOS each get their own components' test_each_system_gets_its_components

@@ -153,13 +153,19 @@ jobs:
             ! [ -e "/opt/homebrew/bin/$tool" ] || mv "/opt/homebrew/bin/$tool" "$RUNNER_TEMP/own-$tool"
           done
           git config -f "$home/.gitconfig" credential.helper fixture-helper
-          on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
+          # Portainer needs a running Docker, which has its own step below.
+          chosen="$(/opt/homebrew/bin/bash -c '
+            source scripts/lib/components/registry.sh
+            for key in "${COMP_KEYS[@]}"; do
+              case "$key" in git_identity | portainer) ;; *) printf "%s," "$key" ;; esac
+            done')"
+          DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
           grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
-          grep -q '27 component(s) look good' "$RUNNER_TEMP/components-1.log"
-          on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
+          grep -q '29 component(s) look good' "$RUNNER_TEMP/components-1.log"
+          DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '27 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          grep -q '29 component(s) look good' "$RUNNER_TEMP/components-2.log"
           # asdf is asked for the latest Go each time, and keeps the one it has.
           if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log" | grep -v 'Install Go latest via asdf'; then
             echo 'The second install was not a no-op.'
@@ -181,9 +187,9 @@ jobs:
           grep -qF '[SKIP] Python libraries already current' "$RUNNER_TEMP/update.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
           # Everything it installed, from a shell with none of it on PATH. Only the
-          # Git identity, which nobody gave, is missing.
+          # Git identity, which nobody gave, and Portainer are missing.
           on_mac bin/bin/dotfiles status | tee "$RUNNER_TEMP/status.log"
-          grep -q '28 ok, 1 missing, 0 need attention' "$RUNNER_TEMP/status.log"
+          grep -q '30 ok, 2 missing, 0 need attention' "$RUNNER_TEMP/status.log"
 
       # From the environment a new window starts with: no Homebrew, no GNU tools.
       - name: The linked shell files work in Homebrew's Bash
@@ -212,6 +218,7 @@ jobs:
           echo 'from clip' | clip
           check clip "$(pbpaste)" 'from clip'
           check ai-brief "$(cd "$HOME/dotfiles" && ai-brief handoff | grep -c 'Write a handoff')" 1
+          check 'dpot while stopped' "$(dpot 2>&1 | grep -c 'To start it: colima start')" 1
           cd "$HOME/dotfiles" && __dotfiles_prompt
           check prompt "$([[ "$PS1" == *__dotfiles_git_text* ]] && echo yes)" yes
           echo finished
@@ -252,10 +259,14 @@ jobs:
           check graphify "$(grep -c '"nodes"' graph-check/graphify-out/graph.json)" 1
           call='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}'
           check 'terraform mcp' "$( (echo "$call"; sleep 3) | terraform-mcp-server stdio --toolsets registry 2>/dev/null | grep -c '"serverInfo"')" 1
-          for tool in agent codex claude agy direnv terraform-mcp-server; do
+          check compose "$(docker compose version | grep -c 'Compose version')" 1
+          check buildx "$(docker buildx version | grep -c buildx)" 1
+          check 'docker context' "$(docker context show)" default
+          check 'docker build' "$(file -bL "$(type -P docker)")" 'Mach-O 64-bit executable arm64'
+          for tool in agent codex claude agy direnv terraform-mcp-server docker colima lazydocker; do
             check "$tool" "$("$tool" --version | grep -cE '[0-9]+\.[0-9]+\.[0-9]+')" 1
           done
-          for tool in codex claude agy direnv terraform-mcp-server; do
+          for tool in codex claude agy direnv terraform-mcp-server lazydocker; do
             check "$tool build" "$(file -bL "$(type -P "$tool")")" 'Mach-O 64-bit executable arm64'
           done
           check 'playwright page' "$(playwright-cli open "$page" | grep -c 'Page Title: Fixture')" 1
@@ -271,3 +282,25 @@ jobs:
           fresh /bin/bash -lic 'type __dotfiles_prompt' 2>&1 | tee "$RUNNER_TEMP/old.log" || true
           grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"
           fresh /bin/bash "$home/bin/git" --version
+
+      # Colima needs hardware virtualization, which hosted runners may not have.
+      # This reports what happened and never fails the job.
+      - name: Portainer runs in Colima, where virtualization is available
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          sysctl kern.hv_support
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          run DOTFILES_COMPONENTS=portainer /bin/bash "$home/dotfiles/install.sh" --install
+          run /opt/homebrew/bin/bash -lic '
+            dpot | sed "s/^Setup token: .*/Setup token: (hidden)/"
+            curl -ksSo /dev/null -w "portainer answered %{http_code}\n" https://localhost:9443
+            mkdir -p "$HOME/bind check" && echo shared >"$HOME/bind check/file"
+            docker run --rm -v "$HOME/bind check:/data" --entrypoint /portainer portainer/portainer-ce:lts --version
+            docker inspect --format "{{range .Mounts}}{{.Destination}}={{.Source}} {{end}}" portainer
+            dpotstop; colima stop; dpot; true'

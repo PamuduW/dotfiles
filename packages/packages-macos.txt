@@ -21,6 +21,12 @@ cmake  # Cross-platform build-system generator
 # @python
 pipx  # Isolated installer and launcher for Python command-line applications
 
+# @docker
+colima  # Linux virtual machine that runs Docker containers
+docker  # Docker command-line client
+docker-buildx  # Docker image build plugin
+docker-compose  # Docker multi-container plugin
+
 # @cli
 duf  # Human-friendly disk usage viewer
 ripgrep  # Fast recursive text search

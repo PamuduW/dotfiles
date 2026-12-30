@@ -1,5 +1,8 @@
 # shellcheck shell=bash
-# run_docker() is provided by scripts/lib/docker.sh (sourced via load.sh before installers).
+if ! declare -F _docker_on_mac >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/docker.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/docker.sh"
+fi
 
 configure_docker_daemon() {
 	# Overridable so the merge can be exercised without a root filesystem;
@@ -163,7 +166,56 @@ restart_docker_service() {
 	return 1
 }
 
+# Homebrew keeps the Compose and Buildx plugins where Docker does not look.
+# Links rather than config.json, which can hold registry credentials. A plugin
+# that works is left alone; a dead link is what a removed Docker app leaves.
+_link_docker_plugins() {
+	local directory="${DOCKER_CONFIG:-$HOME/.docker}" name
+	[[ -d "$directory" ]] || mkdir -m 0700 -- "$directory" || return $?
+	mkdir -p -- "$directory/cli-plugins" || return $?
+	for name in docker-buildx docker-compose; do
+		[[ ! -e "$directory/cli-plugins/$name" ]] || continue
+		ln -sfn -- "${HOMEBREW_PREFIX:-/opt/homebrew}/lib/docker/cli-plugins/$name" "$directory/cli-plugins/$name" || return $?
+	done
+}
+
+# Nothing is started here or at login: a virtual machine holds memory all day.
+_install_docker_mac() {
+	local existing
+	if existing="$(docker_mac_existing)"; then
+		if ! command -v docker >/dev/null 2>&1; then
+			log_warn "$existing is installed but has not set up the docker command; open it once, then run this again"
+			return 1
+		fi
+		log_skip "Docker already provided by $existing; leaving it as it is"
+		return 0
+	fi
+	# shellcheck disable=SC2046  # Component package tags are an internal word list.
+	brew_install_packages $(comp_package_tags docker) || return $?
+	_link_docker_plugins || return $?
+	log_ok 'Docker command and Colima ready; start Docker with: colima start'
+}
+
+# 0 = Docker answers, 1 = it could not be started, 2 = it is stopped. Only the
+# first start is made here. After that, a stopped Docker is the user's choice.
+_docker_mac_ready() {
+	timeout 20 docker version --format '{{.Server.Version}}' >/dev/null 2>&1 && return 0
+	if docker_mac_never_started; then
+		log_step 'Create the Colima virtual machine (first start, downloads its disk image)'
+		_run_quiet_command 'colima start' colima start || return 1
+		log_ok 'Colima started; stop it with: colima stop'
+		timeout 20 docker version --format '{{.Server.Version}}' >/dev/null 2>&1 || return 1
+		return 0
+	fi
+	log_skip "Docker is not running, so Portainer was not checked. To start it: $(docker_mac_start_hint)"
+	return 2
+}
+
 install_docker() {
+	if _docker_on_mac; then
+		_install_docker_mac
+		return $?
+	fi
 	if command -v docker >/dev/null 2>&1 &&
 		skip_unless_forced "Docker already installed ($(docker --version 2>/dev/null || echo 'unknown'))"; then
 		:
@@ -361,7 +413,13 @@ _portainer_has_managed_layout() {
 
 install_portainer() {
 	local portainer_image="${PORTAINER_IMAGE:-portainer/portainer-ce:lts}"
-	local target_image_id current_image_id
+	local target_image_id current_image_id ready=0
+
+	if _docker_on_mac; then
+		_docker_mac_ready || ready=$?
+		((ready != 2)) || return 0
+		((ready == 0)) || return "$ready"
+	fi
 
 	log_step "Refresh Portainer CE image"
 	# -q: the per-layer pull progress was twenty-five lines of a run that

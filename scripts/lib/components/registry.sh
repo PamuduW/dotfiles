@@ -261,13 +261,16 @@ comp_define direnv \
 comp_define docker \
 	--label 'Docker Engine' \
 	--plan 'Docker' \
+	--platforms 'wsl linux macos' \
 	--detail 'Docker Engine CE + docker group' \
+	--tags 'docker' \
 	--order 9 \
-	--desc $'Installs Docker Engine CE and safely merges logging defaults into daemon.json.\nAdds your user to the docker group for non-root access.'
+	--desc $'Installs Docker Engine CE and safely merges logging defaults into daemon.json.\nAdds your user to the docker group for non-root access.\nOn a Mac: keeps the Docker you have, or adds Colima and the Docker command.'
 
 comp_define portainer \
 	--label 'Portainer CE' \
 	--plan 'Portainer' \
+	--platforms 'wsl linux macos' \
 	--detail 'Portainer CE (stopped by default)' \
 	--depends 'docker' \
 	--order 10 \
@@ -400,6 +403,7 @@ comp_define playwright_cli \
 comp_define lazydocker \
 	--label 'lazydocker (docker TUI)' \
 	--plan 'lazydocker' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest from GitHub' \
 	--depends 'docker' \
 	--order 11 \
@@ -703,6 +707,10 @@ comp_plan_row() {
 	python)
 		detail="${COMP_PLAN_DETAILS[$key]:-}"
 		if comp_uses_homebrew; then detail="pipx + ${#PYTHON_LIBS[@]} libraries for this user"; fi
+		;;
+	docker)
+		detail="${COMP_PLAN_DETAILS[$key]:-}"
+		if comp_uses_homebrew; then detail='the Docker you have, or Colima + Docker CLI'; fi
 		;;
 	*) detail="${COMP_PLAN_DETAILS[$key]:-}" ;;
 	esac

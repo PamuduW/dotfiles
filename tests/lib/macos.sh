@@ -6,10 +6,21 @@
 
 REAL_GIT="${DOTFILES_REAL_GIT:-/usr/bin/git}"
 
+# The host's programs without its Docker: these tests must neither find it nor
+# reach the containers behind it.
+mac_system_tools() {
+	MAC_SYSTEM="$TEST_HARNESS_ROOT/mac-system-tools"
+	[[ ! -d "$MAC_SYSTEM" ]] || return 0
+	mkdir -p -- "$MAC_SYSTEM"
+	ln -s -- /usr/bin/* "$MAC_SYSTEM/"
+	rm -f -- "$MAC_SYSTEM"/{docker,docker-compose,colima,limactl,podman}
+}
+
 # make_mac <name> [machine] [translated]: MAC holds bin/ (the system PATH),
 # brew/ (the Homebrew prefix) and home/. FORBIDDEN logs every call to a program
 # a Mac run must never make.
 make_mac() {
+	mac_system_tools
 	MAC="$TEST_HARNESS_ROOT/$1 mac"
 	FORBIDDEN="$MAC/forbidden.log"
 	local tool
@@ -53,7 +64,11 @@ case "$1 $2" in
 "install --formula")
 	shift 2
 	for name; do if grep -Fxq "$name" "$state/broken"; then echo "Error: No available formula: $name" >&2; exit 1; fi; done
-	for name; do echo "$name" >>"$state/installed"; done ;;
+	for name; do
+		echo "$name" >>"$state/installed"
+		# A test can say what a package puts beside brew.
+		[ ! -e "$state/provides/$name" ] || cp "$state/provides/$name" "${0%/*}/"
+	done ;;
 "upgrade --formula")
 	shift 2
 	for name; do grep -Fxv "$name" "$state/outdated" >"$state/next"; mv "$state/next" "$state/outdated"; done ;;
@@ -71,7 +86,7 @@ on_mac() {
 	env -u WSL_DISTRO_NAME -u WSL_INTEROP -u DOTFILES_SHARED_LIB -u DOTFILES_SHARED_ROOT \
 		-u NVM_DIR -u ASDF_DIR -u ASDF_DATA_DIR -u GITHUB_TOKEN -u GITHUB_MCP_TOKEN -u GITLAB_MCP_READ_TOKEN \
 		-u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME OSTYPE=darwin25 \
-		PATH="$MAC/bin:/usr/bin:/bin" HOME="$MAC/home" NO_COLOR=1 HOMEBREW_PREFIX="$MAC/brew" \
+		PATH="$MAC/bin:$MAC_SYSTEM" HOME="$MAC/home" NO_COLOR=1 HOMEBREW_PREFIX="$MAC/brew" \
 		DOTFILES_SHARED_DIR="$DOTFILES_SHARED_ROOT" GIT_CONFIG_NOSYSTEM=1 "$@"
 }
 

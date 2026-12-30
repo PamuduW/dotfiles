@@ -6,6 +6,10 @@ if ! declare -F codex_cli_install_state >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/managed_tool_state.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
+if ! declare -F _docker_on_mac >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/docker.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/docker.sh"
+fi
 if ! declare -F py_service_available >/dev/null 2>&1; then
 	if [[ -z "${DOTFILES_SHARED_LIB:-}" ]]; then
 		# shellcheck source=scripts/lib/shared_resolve.sh
@@ -1033,6 +1037,15 @@ _comp_probe_portainer() {
 	fi
 	_comp_probe_capture name "$timeout_seconds" docker ps -a \
 		--filter 'name=^/portainer$' --format '{{.Names}}' || rc=$?
+	# A Mac has no docker group to blame: Docker is stopped, or was never started.
+	if _docker_on_mac && [[ -z "$name" && "$rc" -ne 0 && "$rc" -ne 124 ]]; then
+		if docker_mac_never_started; then
+			printf 'missing|Docker has not been started yet\n'
+		else
+			printf 'check|Docker is not running\n'
+		fi
+		return 0
+	fi
 	comp_classify portainer 1 "$rc" "$name"
 }
 

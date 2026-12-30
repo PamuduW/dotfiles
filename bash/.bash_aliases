@@ -93,12 +93,18 @@ dpot() {
 		return 2
 		;;
 	esac
-	run_docker start portainer || return $?
+	run_docker start portainer || {
+		local rc=$?
+		! _docker_on_mac || docker version >/dev/null 2>&1 ||
+			printf 'Docker is not running. To start it: %s\n' "$(docker_mac_start_hint)" >&2
+		return "$rc"
+	}
 	local started_at logs token attempt
 	if started_at="$(run_docker inspect --format '{{.State.StartedAt}}' portainer 2>/dev/null)" && [[ -n "$started_at" ]]; then
 		for ((attempt = 0; attempt < 10; attempt++)); do
 			# Docker sends container stderr logs to stderr too; run_docker hides it.
 			if ! logs="$(docker logs --since "$started_at" --tail 200 portainer 2>&1)"; then
+				! _docker_on_mac || break
 				logs="$(sudo docker logs --since "$started_at" --tail 200 portainer 2>&1)" || break
 			fi
 			token="$(sed -nE 's/^[[:space:]]*setup_token=([^[:space:]]+)[[:space:]]*$/\1/p' <<<"$logs" | tail -n 1)"
