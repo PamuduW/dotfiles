@@ -379,7 +379,10 @@ jobs:
           cd "$agentbot"
           # The tests put a home in the temporary folder, which is behind a link
           # here. A real home is not, and Boost storage refuses links.
-          run TMPDIR="$(cd "$TMPDIR" && pwd -P)" .venv/bin/python -m unittest -b tests.test_boost_engine tests.test_workspace_memory
+          run TMPDIR="$(cd "$TMPDIR" && pwd -P)" .venv/bin/python -m unittest -b \
+            tests.test_boost_engine tests.test_workspace_memory \
+            tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
+            tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
