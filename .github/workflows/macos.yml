@@ -170,8 +170,8 @@ jobs:
           grep -Eq '^ *Infracost .*up to date' "$RUNNER_TEMP/dry-run.log"
           grep -Eq '^ *Infracost .*already current' "$RUNNER_TEMP/update.log"
           grep -Eq '^ *Homebrew .*(updated|checked)' "$RUNNER_TEMP/update.log"
-          grep -Eq '^ *Node.js \(nvm\) .*already current' "$RUNNER_TEMP/update.log"
-          grep -Eq '^ *Python libraries .*already current' "$RUNNER_TEMP/update.log"
+          grep -qF '[OK] Node.js on the LTS default' "$RUNNER_TEMP/update.log"
+          grep -qF '[SKIP] Python libraries already current' "$RUNNER_TEMP/update.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
           on_mac bin/bin/dotfiles status
 
