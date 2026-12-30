@@ -183,6 +183,23 @@ _comp_probe_antigravity_cli|antigravity cli
 EOF
 )
 
+test_status_loads_every_helper_a_probe_calls() (
+	local answer
+	answer="$(DOTFILES_SOURCE_ONLY=1 bash -c '
+		root="$1"
+		set --
+		source "$root/bin/bin/dotfiles" || exit 1
+		dotfiles_load_command status || exit 1
+		for name in $(sed -n "/^_comp_probe_/,/^}/p" "$root/scripts/lib/components/probes.sh" | grep -oE "\b[a-z][a-z0-9]*(_[a-z0-9]+)+\b" | sort -u); do
+			! grep -rqE "^$name\(\)" "$root/scripts" || declare -F "$name" >/dev/null || echo "$name"
+		done
+		echo checked' _ "$(cd -- "$TEST_DIR/.." && pwd)")" || return 1
+	[[ "$answer" == checked ]] || {
+		printf 'status does not load: %s\n' "$answer" >&2
+		return 1
+	}
+)
+
 test_component_collector_overlaps_probes_and_preserves_registry_order() (
 	local barrier="$TEST_HARNESS_ROOT/probe-barrier" count i
 	local -a rows=()
@@ -340,6 +357,7 @@ expect_success 'Codex probe reports standalone, external, shadowed, absent, and 
 expect_success 'Doctor routes Codex absence and ownership conflicts to actionable remediation' test_doctor_routes_codex_remediation_by_ownership
 expect_success 'stalled version probe returns one neutral row' test_stalled_version_probe_returns_one_neutral_row
 expect_success 'external probes share bounded timeout behavior' test_external_probes_share_bounded_timeout_behavior
+expect_success 'status loads every helper a probe calls' test_status_loads_every_helper_a_probe_calls
 expect_success 'component collector overlaps probes and preserves registry order' test_component_collector_overlaps_probes_and_preserves_registry_order
 expect_success 'component collector keeps rows when one probe fails' test_component_collector_keeps_rows_when_one_probe_fails
 

@@ -180,7 +180,10 @@ jobs:
           grep -qF '[OK] Node.js on the LTS default' "$RUNNER_TEMP/update.log"
           grep -qF '[SKIP] Python libraries already current' "$RUNNER_TEMP/update.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
-          on_mac bin/bin/dotfiles status
+          # Everything it installed, from a shell with none of it on PATH. Only the
+          # Git identity, which nobody gave, is missing.
+          on_mac bin/bin/dotfiles status | tee "$RUNNER_TEMP/status.log"
+          grep -q '28 ok, 1 missing, 0 need attention' "$RUNNER_TEMP/status.log"
 
       # From the environment a new window starts with: no Homebrew, no GNU tools.
       - name: The linked shell files work in Homebrew's Bash

@@ -156,9 +156,10 @@ test_the_tools_install_and_reach_every_shell() (
 	[[ "$(<"$MAC/state/urls")" == https://api.github.com/repos/direnv/direnv/releases/latest ]] && untouched
 )
 
-test_status_finds_go_from_a_plain_shell() (
+test_status_finds_the_tools_from_a_plain_shell() (
 	dev_mac status
-	install go >/dev/null || return 1
+	install go,terraform_mcp >/dev/null || return 1
+	[[ "$(cli status _comp_probe_terraform_mcp)" == 'installed|v1.4.1 (Dotfiles managed)' ]] || return 1
 	[[ "$(cli status _comp_probe_go)" == installed*1.27.1* ]] || return 1
 	[[ "$(cli update 'check_go || true')" == 'Go (asdf)|1.27.1|1.27.1|current' ]]
 )
@@ -186,7 +187,7 @@ test_a_missing_gpg_is_explained() (
 )
 
 check 'the tools install once and reach agent and interactive shells' test_the_tools_install_and_reach_every_shell
-check 'status finds Go from a shell that did not read .bashrc' test_status_finds_go_from_a_plain_shell
+check 'status finds the tools from a shell that did not read .bashrc' test_status_finds_the_tools_from_a_plain_shell
 check 'a changed download installs nothing' test_a_bad_download_installs_nothing
 check 'an unusable or missing gpg stops the Terraform server' test_a_missing_gpg_is_explained
 

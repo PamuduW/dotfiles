@@ -281,6 +281,44 @@ release_cli_is_dotfiles_owned() {
 	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
 }
 
+# --- Terraform MCP server ---
+
+terraform_mcp_install_path() { printf '%s\n' "$HOME/.local/bin/terraform-mcp-server"; }
+terraform_mcp_stamp() { printf '%s\n' "$HOME/.local/share/dotfiles/terraform_mcp.version"; }
+
+terraform_mcp_command() {
+	if command -v terraform-mcp-server >/dev/null 2>&1; then
+		command -v terraform-mcp-server
+	elif [[ -x "$(terraform_mcp_install_path)" ]]; then
+		terraform_mcp_install_path
+	else
+		return 1
+	fi
+}
+
+terraform_mcp_is_dotfiles_owned() {
+	local command_path stamp
+	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
+	[[ "$command_path" == "$(terraform_mcp_install_path)" ]] || return 1
+	stamp="$(terraform_mcp_stamp)"
+	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
+	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
+}
+
+# Its --version prints a banner line, then "Version: 1.4.1".
+terraform_mcp_version_of() {
+	local version
+	version="$("$1" --version 2>/dev/null | sed -n 's/^Version: *v\{0,1\}\([0-9][0-9A-Za-z.+-]*\)$/\1/p' | head -n1)"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 1
+	printf 'v%s\n' "$version"
+}
+
+terraform_mcp_installed_tag() {
+	local command_path
+	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
+	terraform_mcp_version_of "$command_path"
+}
+
 # --- Chrome headless shell: the browser Archify's browser gate drives ---
 #
 # Chrome for Testing's headless shell, the latest Stable build, unpacked into

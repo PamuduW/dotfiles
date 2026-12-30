@@ -11,6 +11,11 @@
 # the zip is trusted. Dotfiles owns the executable and nothing else: no
 # Terraform Cloud token, no ~/.terraform.d configuration, no MCP registration.
 
+if ! declare -F terraform_mcp_command >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/managed_tool_state.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+fi
+
 if ! declare -F release_target >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/arch.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
@@ -20,42 +25,6 @@ TERRAFORM_MCP_KEY_FINGERPRINT=C874011F0AB405110D02105534365D9472D7468F
 TERRAFORM_MCP_KEY_URL=https://www.hashicorp.com/.well-known/pgp-key.txt
 TERRAFORM_MCP_API=https://api.releases.hashicorp.com/v1/releases/terraform-mcp-server/latest
 TERRAFORM_MCP_RELEASES=https://releases.hashicorp.com/terraform-mcp-server
-
-terraform_mcp_install_path() { printf '%s\n' "$HOME/.local/bin/terraform-mcp-server"; }
-terraform_mcp_stamp() { printf '%s\n' "$HOME/.local/share/dotfiles/terraform_mcp.version"; }
-
-terraform_mcp_command() {
-	if command -v terraform-mcp-server >/dev/null 2>&1; then
-		command -v terraform-mcp-server
-	elif [[ -x "$(terraform_mcp_install_path)" ]]; then
-		terraform_mcp_install_path
-	else
-		return 1
-	fi
-}
-
-terraform_mcp_is_dotfiles_owned() {
-	local command_path stamp
-	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
-	[[ "$command_path" == "$(terraform_mcp_install_path)" ]] || return 1
-	stamp="$(terraform_mcp_stamp)"
-	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
-	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
-}
-
-# Its --version prints a banner line, then "Version: 1.4.1".
-terraform_mcp_version_of() {
-	local version
-	version="$("$1" --version 2>/dev/null | sed -n 's/^Version: *v\{0,1\}\([0-9][0-9A-Za-z.+-]*\)$/\1/p' | head -n1)"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 1
-	printf 'v%s\n' "$version"
-}
-
-terraform_mcp_installed_tag() {
-	local command_path
-	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
-	terraform_mcp_version_of "$command_path"
-}
 
 # linux_amd64, linux_arm64 or darwin_arm64.
 terraform_mcp_platform() {
