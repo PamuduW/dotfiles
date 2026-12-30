@@ -386,6 +386,7 @@ jobs:
             tests.test_atomic_io tests.test_cli_config tests.test_claude_vibewise_hook \
             tests.test_mcp_reconcile tests.test_mcp_filter tests.test_github_mcp_bridge \
             tests.test_bootstrap_engine tests.test_memory_session_config \
+            tests.test_mcp_state tests.test_workspace_state tests.test_workspace_service \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
 
@@ -493,6 +494,25 @@ jobs:
           set -o pipefail
           home="$RUNNER_TEMP/moved home"
           mv "$RUNNER_TEMP/home of me" "$home"
+          # As they arrive from Linux. macOS answers /home through a link.
+          python3 - "$home" "$RUNNER_TEMP/home of me" <<'PY'
+          import json, pathlib, sys
+          home, old = pathlib.Path(sys.argv[1]), sys.argv[2]
+          for name in (".config/agentbot/mcp.json", ".cursor/cli-config.json", ".gemini/config/skills.json"):
+              path = home / name
+              text = path.read_text()
+              path.write_text(text.replace(str(pathlib.Path(old).resolve()), "/home/old me").replace(old, "/home/old me"))
+          for link in (home / ".codex/skills").iterdir():
+              if link.is_symlink():
+                  link.unlink()
+                  link.symlink_to(f"/home/old me/.agents/skills/{link.name}")
+          workspaces = home / ".config/agentbot/workspaces.json"
+          workspaces.write_text(json.dumps({"version": 1, "workspaces": [{"path": "/home/old me/project",
+              "kind": "git", "policy_mode": "managed", "profile": "safe-default", "targets": ["agents"],
+              "enabled": True, "last_commit": None, "last_rendered_at": None}]}))
+          workspaces.chmod(0o600)
+          PY
+          grep -c '/home/old me' "$home/.config/agentbot/mcp.json"
           # The launcher is the one link the installer asks a person to remove.
           rm -rf "$home/agentbot/.venv" "$home/bin/agentbot" "$home/bin/mcp-profile"
           env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb \
@@ -551,6 +571,11 @@ jobs:
           sys.exit(not all(checks.values()))
           PY
           "$home/agentbot/.venv/bin/python" "$RUNNER_TEMP/moved.py" "$home"
+          run() { env PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          run "$home/bin/agentbot" workspaces | tee "$RUNNER_TEMP/workspaces.log"
+          grep -q 'old me' "$RUNNER_TEMP/workspaces.log"
+          run "$home/bin/agentbot" workspaces --remove '/home/old me/project'
+          if grep -q 'old me' "$home/.config/agentbot/workspaces.json"; then exit 1; fi
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
