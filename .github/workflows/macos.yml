@@ -356,6 +356,29 @@ jobs:
           grep -q 'Portainer CE  Docker has not been started yet' "$RUNNER_TEMP/full.log"
           run /bin/bash "$home/dotfiles/bin/bin/dotfiles" status | grep '34 ok, 1 missing, 0 need attention'
 
+      # An app starts its agents with only the system's folders on PATH. The
+      # tools are the ones installed above; Agentbot only reads here.
+      - name: Agentbot finds the same programs from an app as from a terminal
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          agentbot="$RUNNER_TEMP/home/agentbot"
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          for topic in graphify boost; do
+            run "$agentbot/bin/agentbot" "$topic" status | tee "$RUNNER_TEMP/app-$topic.log" || true
+            grep -Eq "CLI +\| ~/.local/bin/$topic +\| ok" "$RUNNER_TEMP/app-$topic.log"
+          done
+          run "$agentbot/bin/agentbot" doctor >"$RUNNER_TEMP/app-doctor.log" || true
+          run /opt/homebrew/bin/bash -lic "'$agentbot/bin/agentbot' doctor >'$RUNNER_TEMP/terminal-doctor.log'" || true
+          grep -q 'need attention' "$RUNNER_TEMP/app-doctor.log"
+          if grep 'npx is not available' "$RUNNER_TEMP/app-doctor.log"; then exit 1; fi
+          diff "$RUNNER_TEMP/terminal-doctor.log" "$RUNNER_TEMP/app-doctor.log"
+          cd "$agentbot"
+          run .venv/bin/python -m unittest -b tests.test_boost_engine tests.test_workspace_memory
+
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
       - name: Portainer runs in Colima, where virtualization is available
