@@ -377,7 +377,9 @@ jobs:
           if grep 'npx is not available' "$RUNNER_TEMP/app-doctor.log"; then exit 1; fi
           diff "$RUNNER_TEMP/terminal-doctor.log" "$RUNNER_TEMP/app-doctor.log"
           cd "$agentbot"
-          run .venv/bin/python -m unittest -b tests.test_boost_engine tests.test_workspace_memory
+          # The tests put a home in the temporary folder, which is behind a link
+          # here. A real home is not, and Boost storage refuses links.
+          run TMPDIR="$(cd "$TMPDIR" && pwd -P)" .venv/bin/python -m unittest -b tests.test_boost_engine tests.test_workspace_memory
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
