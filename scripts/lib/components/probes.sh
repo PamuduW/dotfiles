@@ -374,7 +374,7 @@ _COMP_VERSION_PROBES=(
 	'nodejs|node|node|node|--version||node |nvm'
 	'direnv|direnv|direnv|direnv|version|||'
 	'docker|docker|docker|docker|--version|||'
-	'cursor_cli|cursor/agent|cursor cli|agent cursor|--version|||'
+	'cursor_cli|cursor/agent|cursor cli|agent cursor-agent|--version|||'
 	'claude_cli|claude|claude cli|claude|--version|||'
 	'antigravity_cli|agy|antigravity cli|agy|--version|[0-9]+\.[0-9]+\.[0-9]+||'
 )

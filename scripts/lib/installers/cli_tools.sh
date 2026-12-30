@@ -336,6 +336,9 @@ install_codex_cli() {
 		active="$(codex_active_command)"
 		codex_migrate_nvm_installations || {
 			printf '  Migration did not complete; original active Codex path: %s\n' "${active:-unknown}" >&2
+			if [[ -n "${HOMEBREW_PREFIX:-}" && "$active" == "$HOMEBREW_PREFIX"/* ]]; then
+				printf '%s\n' '  Homebrew installed it. Leave this component off to keep it, or run: brew uninstall --cask codex' >&2
+			fi
 			printf '%s\n' '  See README.md#codex-cli-migration.' >&2
 			return 1
 		}

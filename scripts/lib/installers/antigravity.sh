@@ -19,7 +19,7 @@ if ! declare -F tool_resolve >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tool_resolve.sh"
 fi
 
-if ! declare -F linux_release_arch >/dev/null 2>&1; then
+if ! declare -F release_target >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/arch.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
 fi
@@ -34,13 +34,14 @@ antigravity_install_path() {
 }
 
 antigravity_platform() {
-	local arch
-	arch="$(linux_release_arch)" || return 1
+	local target
+	target="$(release_target)" || return 1
+	target="${target/ /_}"
 	if [[ -f /lib/libc.musl-x86_64.so.1 || -f /lib/libc.musl-aarch64.so.1 ]] ||
 		ldd /bin/ls 2>&1 | grep -q musl; then
-		printf 'linux_%s_musl\n' "$arch"
+		printf '%s_musl\n' "$target"
 	else
-		printf 'linux_%s\n' "$arch"
+		printf '%s\n' "$target"
 	fi
 }
 
@@ -166,7 +167,7 @@ install_antigravity_cli() {
 		return 0
 	fi
 	platform="$(antigravity_platform)" || {
-		echo '  The Antigravity CLI installer supports only Linux amd64/arm64.' >&2
+		echo '  The Antigravity CLI installer supports only Linux amd64/arm64 and Apple Silicon.' >&2
 		return 1
 	}
 	mapfile -t metadata < <(antigravity_manifest_metadata "$platform")

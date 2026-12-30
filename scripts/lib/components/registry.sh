@@ -404,6 +404,7 @@ comp_define lazydocker \
 comp_define cursor_cli \
 	--label 'Cursor CLI' \
 	--plan 'Cursor CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'cursor.com installer' \
 	--order 14 \
 	--desc $'Installs the Cursor editor CLI from cursor.com.\nUpdate it later through the Dotfiles update workflow.'
@@ -411,6 +412,7 @@ comp_define cursor_cli \
 comp_define codex_cli \
 	--label 'Codex CLI' \
 	--plan 'Codex CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'chatgpt.com standalone installer' \
 	--order 15 \
 	--desc $'Installs OpenAI Codex CLI with the official standalone installer.\nUpdates it later through the Dotfiles update workflow.'
@@ -418,6 +420,7 @@ comp_define codex_cli \
 comp_define claude_cli \
 	--label 'Claude CLI' \
 	--plan 'Claude CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'claude.ai installer' \
 	--order 16 \
 	--desc $'Installs Anthropic Claude CLI from claude.ai.\nUpdate it later through the Dotfiles update workflow.'
@@ -425,6 +428,7 @@ comp_define claude_cli \
 comp_define antigravity_cli \
 	--label 'Antigravity CLI' \
 	--plan 'Antigravity CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'antigravity.google release, SHA-512 verified' \
 	--order 16 \
 	--desc $'Installs Google Antigravity CLI (agy) to ~/.local/bin after verifying the\nSHA-512 digest in its release manifest. Shell profiles are left untouched.'

@@ -133,7 +133,7 @@ test_doctor_routes_codex_remediation_by_ownership() (
 
 test_stalled_version_probe_returns_one_neutral_row() (
 	local fake_bin="$TEST_HARNESS_ROOT/stall-bin"
-	local command_path="$fake_bin/cursor"
+	local command_path="$fake_bin/agent"
 	mkdir -p "$fake_bin"
 	printf '#!/usr/bin/env bash\nsleep 5\n' >"$command_path"
 	chmod +x "$command_path"
@@ -150,7 +150,7 @@ test_external_probes_share_bounded_timeout_behavior() (
 	mkdir -p "$fake_bin"
 	printf '#!/usr/bin/env bash\nexit 124\n' >"$fake_tool"
 	chmod +x "$fake_tool"
-	for name in timeout graphify pwsh go asdf node direnv docker lazygit lazydocker cursor codex claude agy; do
+	for name in timeout graphify pwsh go asdf node direnv docker lazygit lazydocker agent codex claude agy; do
 		ln -sf -- _probe_tool "$fake_bin/$name"
 	done
 	HOME="$TEST_HARNESS_ROOT/empty-home"
