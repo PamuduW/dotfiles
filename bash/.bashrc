@@ -42,10 +42,31 @@ __dotfiles_path_first() {
 # that an agent or editor starts without a terminal finds the tools too.
 if [[ "$OSTYPE" == darwin* ]]; then
 	export HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-/opt/homebrew}"
-	for _dotfiles_dir in "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/bin" "$HOME/bin" "$HOME/.local/bin"; do
+	_dotfiles_node=''
+	case "$-" in
+	*i*) ;;
+	*)
+		# nvm loads only below the guard. Keep the Node version the caller chose,
+		# or use the default that Dotfiles pins.
+		_dotfiles_node="$HOME/.nvm/versions/node/"
+		case ":$PATH:" in
+		*":$_dotfiles_node"*)
+			_dotfiles_dir=":$PATH:"
+			_dotfiles_dir="${_dotfiles_dir#*":$_dotfiles_node"}"
+			_dotfiles_node="$_dotfiles_node${_dotfiles_dir%%:*}"
+			;;
+		*)
+			_dotfiles_dir=''
+			[ -r "$HOME/.nvm/alias/default" ] && IFS= read -r _dotfiles_dir <"$HOME/.nvm/alias/default"
+			_dotfiles_node="$_dotfiles_node$_dotfiles_dir/bin"
+			;;
+		esac
+		;;
+	esac
+	for _dotfiles_dir in "$HOMEBREW_PREFIX/sbin" "$HOMEBREW_PREFIX/bin" "$_dotfiles_node" "$HOME/bin" "$HOME/.local/bin"; do
 		[ -d "$_dotfiles_dir" ] && __dotfiles_path_first "$_dotfiles_dir"
 	done
-	unset _dotfiles_dir
+	unset _dotfiles_dir _dotfiles_node
 fi
 
 # If not running interactively, don't do anything (avoid breaking scripts)

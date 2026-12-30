@@ -26,9 +26,13 @@ left, so none of them decides availability for itself. `wsl_conf` is WSL only.
 
 On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
 `lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
-`infracost`, `python`, `nodejs`, `git_credential` and `dotfiles`. The GitHub CLI
+`infracost`, `python`, `nodejs`, `chrome_headless`, the four npm tools,
+`git_credential` and `dotfiles`. The GitHub CLI
 comes with `system_packages` there. `python` installs pipx from Homebrew and the
-common libraries into your own library folder.
+common libraries into your own library folder. A login Bash that an agent or
+editor starts without a terminal stops before nvm loads, so there `.bashrc`
+puts Node on `PATH` itself: the nvm version already on it, or the exact default
+Dotfiles pins. A default such as `lts/*` is left to nvm.
 The shell files apply in Homebrew's Bash; see
 [macOS installation](installation.md#macos-in-progress). `clip` and `ex` use the
 Mac clipboard and Finder, and the offline labs refuse to open because they need
@@ -90,7 +94,9 @@ headless shell (`scripts/lib/installers/chrome_headless.sh`), the browser the
 Archify skill drives for its browser gate. The whole build unpacks to
 `~/.local/share/chrome-headless-shell`, `~/.local/bin/chrome-headless-shell`
 links to it, and the stamp is `~/.local/share/dotfiles/chrome_headless.version`;
-ownership needs both the link into that directory and the stamp. The stowed
+ownership needs both the link into that directory and the stamp. On a Mac the
+link goes to a small launcher there, because the browser does not find its data
+files when it is started through a link. The stowed
 `.bashrc` exports `ARCHIFY_CHROME` when the link exists, and
 `ARCHIFY_UPDATE_CHECK_DISABLED=1` so Archify does not check GitHub on every
 render. Agentbot installs the skill itself.

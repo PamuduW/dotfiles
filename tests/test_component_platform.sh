@@ -17,7 +17,7 @@ test_harness_report_init
 source "$TEST_DIR/lib/macos.sh"
 source "$ROOT/scripts/lib/components/registry.sh"
 
-MAC_COMPONENTS='git_identity system_packages python boost_cli nodejs lazygit kubeconform tflint zizmor vale yt_dlp trivy infracost dotfiles git_credential'
+MAC_COMPONENTS='git_identity system_packages python boost_cli nodejs lazygit kubeconform tflint zizmor chrome_headless vale yt_dlp trivy infracost markdownlint_cli2 cspell mermaid_cli playwright_cli dotfiles git_credential'
 
 # on <platform>: reload the registry as that system would.
 on() {
@@ -69,8 +69,8 @@ test_each_system_gets_its_components() (
 	on linux
 	[[ "${COMP_KEYS[*]}" == "${wsl/wsl_conf /}" && "${COMP_INSTALL_ORDER[*]}" == "${order/wsl_conf /}" ]] || return 1
 	on macos
-	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 15 && "${#COMP_INSTALL_ORDER[@]}" -eq 15 ]] || return 1
-	[[ "${COMP_LABELS[12]}" == Infracost* ]] || return 1
+	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 20 && "${#COMP_INSTALL_ORDER[@]}" -eq 20 ]] || return 1
+	[[ "${COMP_LABELS[13]}" == Infracost* ]] || return 1
 	[[ "${COMP_UNAVAILABLE[lazydocker]}" == 'not available on macOS' ]] || return 1
 	comp_registry_init
 	is_on vale && ! is_on wsl_conf && ! is_on git_identity || return 1
@@ -113,7 +113,7 @@ test_update_steps_follow_availability() (
 		source "$ROOT/scripts/lib/updates/repository.sh"
 		update_step_registry_validate || return 1
 		case "$platform" in
-		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew python_libs boost kubeconform tflint zizmor vale yt_dlp trivy infracost node npm lazygit shared repository' ]] ;;
+		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew python_libs boost kubeconform tflint zizmor vale yt_dlp trivy infracost chrome_headless node npm markdownlint_cli2 cspell mermaid_cli playwright_cli lazygit shared repository' ]] ;;
 		*) [[ "${#UPDATE_STEP_KEYS[@]}" -eq 30 && " ${UPDATE_STEP_KEYS[*]} " == ' apt '* && " ${UPDATE_STEP_KEYS[*]} " != *' homebrew '* && " ${UPDATE_STEP_KEYS[*]} " != *' python_libs '* ]] ;;
 		esac || return 1
 	done
@@ -136,7 +136,7 @@ test_status_never_runs_an_excluded_probe() (
 		status_print_suggestions rows || true
 	')" || return 1
 	[[ ! -e "$MAC/home/excluded" && "$(sort "$MAC/home/sent")" == $'dotfiles\ngit_credential\ngit_identity' ]] || return 1
-	[[ "$(grep -c '|' <<<"$output")" -eq 15 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
+	[[ "$(grep -c '|' <<<"$output")" -eq 20 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
 	untouched
 )
 

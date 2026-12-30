@@ -174,7 +174,7 @@ test_mac_asset_names() (
 			return 1
 		}
 	done
-	[[ "$(boost_platform) $(_github_arch_suffix)" == 'darwin-arm64 arm64' ]] || return 1
+	[[ "$(boost_platform) $(_github_arch_suffix) $(chrome_headless_platform)" == 'darwin-arm64 arm64 mac-arm64' ]] || return 1
 	_install_lazy_from_github() { printf '%s %s\n' "$@"; }
 	[[ "$(install_lazygit_from_github) $(install_lazydocker_from_github)" == 'lazygit darwin lazydocker Darwin' ]]
 )
@@ -187,9 +187,9 @@ test_linux_only_installers_refuse_other_hosts() (
 	for host in 'Darwin arm64' 'Darwin x86_64' 'Linux riscv64'; do
 		# shellcheck disable=SC2086  # Two words: kernel and machine.
 		fake_host $host 1.0
-		queries=(terraform_mcp_arch chrome_headless_platform antigravity_platform linux_release_arch)
+		queries=(terraform_mcp_arch antigravity_platform linux_release_arch)
 		[[ "$host" == 'Darwin arm64' ]] ||
-			queries+=('release_cli_asset_name kubeconform' boost_platform _github_arch_suffix)
+			queries+=('release_cli_asset_name kubeconform' boost_platform _github_arch_suffix chrome_headless_platform)
 		for query in "${queries[@]}"; do
 			# shellcheck disable=SC2086  # A function name and its argument.
 			! $query >/dev/null 2>&1 || {

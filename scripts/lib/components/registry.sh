@@ -313,6 +313,7 @@ comp_define zizmor \
 comp_define chrome_headless \
 	--label 'Chrome headless shell (Archify browser gate)' \
 	--plan 'Chrome headless shell' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest Chrome for Testing Stable' \
 	--order 6 \
 	--desc $'Installs the latest Chrome for Testing headless shell to\n~/.local/share/chrome-headless-shell, linked from ~/.local/bin. The Archify\nskill drives it for its browser gate. Google publishes no checksum for it.'
@@ -359,6 +360,7 @@ comp_define terraform_mcp \
 comp_define markdownlint_cli2 \
 	--label 'markdownlint-cli2 (Markdown linter)' \
 	--plan 'markdownlint-cli2' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest npm release, own prefix' \
 	--depends 'nodejs' \
 	--order 13 \
@@ -367,6 +369,7 @@ comp_define markdownlint_cli2 \
 comp_define cspell \
 	--label 'CSpell (spell checker)' \
 	--plan 'CSpell' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest npm release, own prefix' \
 	--depends 'nodejs' \
 	--order 13 \
@@ -375,6 +378,7 @@ comp_define cspell \
 comp_define mermaid_cli \
 	--label 'Mermaid CLI (mmdc)' \
 	--plan 'Mermaid CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest npm release, own prefix' \
 	--depends 'nodejs' \
 	--order 13 \
@@ -383,6 +387,7 @@ comp_define mermaid_cli \
 comp_define playwright_cli \
 	--label 'Playwright CLI (browser automation for agents)' \
 	--plan 'Playwright CLI' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest npm release, own prefix' \
 	--depends 'nodejs' \
 	--order 13 \

@@ -158,7 +158,7 @@ jobs:
           grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '14 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          grep -q '19 component(s) look good' "$RUNNER_TEMP/components-2.log"
           if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log"; then
             echo 'The second install was not a no-op.'
             exit 1
@@ -211,6 +211,33 @@ jobs:
           if grep WRONG "$RUNNER_TEMP/shell.log"; then exit 1; fi
           # As an agent or editor asks, without a terminal.
           test "$(fresh /opt/homebrew/bin/bash -lc 'type -P lazygit')" = "$home/.local/bin/lazygit"
+          # Node, the npm tools and their browser, the same way.
+          mkdir "$RUNNER_TEMP/tools"
+          cat >"$RUNNER_TEMP/tools-check.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          cd "$TMPDIR/tools"
+          echo '# Title' >good.md; printf '# Title\n### Skipped\n' >bad.md
+          echo 'plain words' >good.txt; echo 'plain wrods' >bad.txt
+          echo 'graph TD; A-->B' >drawing.mmd
+          page='data:text/html,<title>Fixture</title><h1>hi</h1>'
+          check node "$(type -P node)" "$HOME/.nvm/versions/node/$(<"$HOME/.nvm/alias/default")/bin/node"
+          check 'markdownlint pass' "$(markdownlint-cli2 good.md >/dev/null 2>&1; echo $?)" 0
+          check 'markdownlint fail' "$(markdownlint-cli2 bad.md 2>&1 | grep -c MD001)" 1
+          check 'cspell pass' "$(cspell --no-progress good.txt >/dev/null 2>&1; echo $?)" 0
+          check 'cspell fail' "$(cspell --no-progress bad.txt 2>&1 | grep -c 'Unknown word (wrods)')" 1
+          check browser "$(chrome-headless-shell --dump-dom "$page" | grep -c '<h1>hi</h1>')" 1
+          check 'browser build' "$(file -b "$HOME/.local/share/chrome-headless-shell/chrome-headless-shell")" 'Mach-O 64-bit executable arm64'
+          mmdc -q -i drawing.mmd -o drawing.svg
+          check mermaid "$(grep -c '<svg' drawing.svg)" 1
+          check 'playwright page' "$(playwright-cli open "$page" | grep -c 'Page Title: Fixture')" 1
+          playwright-cli screenshot --filename=page.png
+          playwright-cli close
+          check 'playwright screenshot' "$(file -b page.png | cut -d, -f1)" 'PNG image data'
+          echo finished
+          BASH
+          fresh /opt/homebrew/bin/bash -lc "source '$RUNNER_TEMP/tools-check.sh'" 2>&1 | tee "$RUNNER_TEMP/tools.log"
+          grep -qx finished "$RUNNER_TEMP/tools.log"
+          if grep WRONG "$RUNNER_TEMP/tools.log"; then exit 1; fi
           # The system Bash stops early, and the Git command moves to a newer one.
           fresh /bin/bash -lic 'type __dotfiles_prompt' 2>&1 | tee "$RUNNER_TEMP/old.log" || true
           grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"

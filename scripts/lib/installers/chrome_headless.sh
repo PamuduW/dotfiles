@@ -20,7 +20,7 @@ if ! declare -F chrome_headless_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
-if ! declare -F linux_release_arch >/dev/null 2>&1; then
+if ! declare -F release_target >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/arch.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
 fi
@@ -29,11 +29,13 @@ CHROME_HEADLESS_VERSIONS_URL='https://googlechromelabs.github.io/chrome-for-test
 CHROME_HEADLESS_LABEL='Chrome headless shell'
 
 chrome_headless_platform() {
-	local arch
-	arch="$(linux_release_arch)" || return 1
-	case "$arch" in
-	amd64) printf '%s\n' linux64 ;;
-	arm64) printf '%s\n' linux-arm64 ;;
+	local target
+	target="$(release_target)" || return 1
+	case "$target" in
+	'linux amd64') printf '%s\n' linux64 ;;
+	'linux arm64') printf '%s\n' linux-arm64 ;;
+	'darwin arm64') printf '%s\n' mac-arm64 ;;
+	*) return 1 ;;
 	esac
 }
 
@@ -73,10 +75,10 @@ raise SystemExit(1)
 
 chrome_headless_install_release() {
 	local version="$1" url="$2"
-	local platform top tmp archive member build root link stamp command_name
+	local platform top tmp archive member build root link stamp command_name command=chrome-headless-shell
 	local -a members=()
 	platform="$(chrome_headless_platform)" || {
-		echo "  ${CHROME_HEADLESS_LABEL} supports only Linux amd64/arm64 in this installer." >&2
+		echo "  ${CHROME_HEADLESS_LABEL} supports only Linux amd64/arm64 and Apple Silicon." >&2
 		return 1
 	}
 	top="chrome-headless-shell-${platform}"
@@ -135,8 +137,16 @@ chrome_headless_install_release() {
 		return 1
 	fi
 
+	# On a Mac it looks for its data files beside the path it was started by, and
+	# does not follow a link. A launcher starts it by its real path.
+	if [[ "$platform" == mac-* ]]; then
+		command=dotfiles-launcher
+		printf '#!/bin/sh\nexec "%s/chrome-headless-shell" "$@"\n' "$root" >"$build/$command" || return $?
+		chmod 0755 "$build/$command" || return $?
+	fi
+
 	install -d -m 0755 "$(dirname -- "$root")" "$(dirname -- "$link")" "$(dirname -- "$stamp")"
-	activate_managed_install "$build" "$root" "$link" "$stamp" "chrome-headless-shell" "$version" || return $?
+	activate_managed_install "$build" "$root" "$link" "$stamp" "$command" "$version" || return $?
 	rm -rf -- "$tmp"
 	trap - RETURN
 	log_ok "${CHROME_HEADLESS_LABEL} ${version} installed at ${link}"
