@@ -383,6 +383,9 @@ jobs:
             tests.test_boost_engine tests.test_workspace_memory \
             tests.test_mac_statuslines tests.test_claude_statusline tests.test_cursor_statusline \
             tests.test_mcp_service tests.test_vscode.MacHostTests \
+            tests.test_atomic_io tests.test_cli_config tests.test_claude_vibewise_hook \
+            tests.test_mcp_reconcile tests.test_mcp_filter tests.test_github_mcp_bridge \
+            tests.test_bootstrap_engine tests.test_memory_session_config \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
 
@@ -479,6 +482,75 @@ jobs:
           run "$home/bin/agentbot" boost off
           if grep -n boost-hook "$home/.claude/settings.json"; then exit 1; fi
           grep -q 'echo mine' "$home/.claude/settings.json"
+
+      # Settings brought from another machine still name its home folder.
+      - name: Agentbot repairs settings from another home folder
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/moved home"
+          mv "$RUNNER_TEMP/home of me" "$home"
+          # The launcher is the one link the installer asks a person to remove.
+          rm -rf "$home/agentbot/.venv" "$home/bin/agentbot" "$home/bin/mcp-profile"
+          env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb \
+            /bin/bash "$home/agentbot/install.sh" install </dev/null 2>&1 | tee "$RUNNER_TEMP/moved.log"
+          cat >"$RUNNER_TEMP/moved.py" <<'PY'
+          import json, pathlib, subprocess, sys
+          home = pathlib.Path(sys.argv[1])
+          launcher = str(home / "bin/agentbot")
+          env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "NO_COLOR": "1"}
+          read = lambda name: json.loads((home / name).read_text())
+          def agentbot(*args):
+              return subprocess.Popen([launcher, *args], env=env, cwd="/", text=True, stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          def registered(names):
+              servers = read(".claude.json")["mcpServers"]
+              owned = {r["catalog_id"] for r in read(".config/agentbot/mcp.json")["managed"] if r["client"] == "claude"}
+              return all(f"agentbot_{name}" in servers and name in owned for name in names)
+          records = read(".config/agentbot/mcp.json")["managed"]
+          commands = {s["command"] for s in read(".claude.json")["mcpServers"].values() if "command" in s}
+          checks = {
+              "records name this home": bool(records) and all(r["destination"].startswith(str(home)) for r in records),
+              "commands name this launcher": commands == {"mine", launcher},
+              "no dead Codex link": not [p for p in (home / ".codex/skills").iterdir() if not p.exists()],
+              "cursor status line": str(home) in read(".cursor/cli-config.json")["statusLine"]["command"],
+          }
+          names, clients = ("aws_knowledge", "gitlab_read"), ("--targets", "claude", "codex", "--yes")
+          for turn in range(5):
+              agentbot("mcp", "off", "--select", *names, *clients).communicate()
+              runs = [agentbot("mcp", "setup", "--select", name, *clients) for name in names]
+              output = [run.communicate()[0] for run in runs]
+              passed = all(run.returncode == 0 for run in runs) and registered(names)
+              checks[f"two registrations at once, round {turn + 1}"] = passed
+              if not passed:
+                  print(*output)
+          for server, tool, arguments, message in (
+              ("gitlab_read", "gitlab_project", {"project_id": "a/b"}, "Configure the GitLab read token"),
+              ("atlassian_read", "jira_projects", {}, "Configure Atlassian"),
+              ("azure_read", "azure_subscriptions", {}, "Azure is locked"),
+          ):
+              child = agentbot("mcp", "serve", "--catalog-id", server)
+              for request in (
+                  {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                      "clientInfo": {"name": "t", "version": "1"}}},
+                  {"method": "notifications/initialized"},
+                  {"id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}},
+              ):
+                  child.stdin.write(json.dumps({"jsonrpc": "2.0", **request}) + "\n")
+                  child.stdin.flush()
+                  answer = child.stdout.readline() if "id" in request else ""
+              child.kill(); child.wait()
+              checks[f"{server} says what is missing"] = message in answer
+              if message not in answer:
+                  print(answer[:300])
+          for name, passed in checks.items():
+              print("ok" if passed else "WRONG", name)
+          sys.exit(not all(checks.values()))
+          PY
+          "$home/agentbot/.venv/bin/python" "$RUNNER_TEMP/moved.py" "$home"
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
