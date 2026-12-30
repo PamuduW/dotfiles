@@ -350,7 +350,10 @@ jobs:
           echo "full update ended with $rc"
           grep -q 'Agentbot is not installed, so this run updated Dotfiles only' "$RUNNER_TEMP/full.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/full.log"
-          if grep -F 'Portainer CE' "$RUNNER_TEMP/full.log" | grep -v missing; then exit 1; fi
+          # Portainer was never chosen, so it is not enrolled, and it is the one
+          # thing the health check still names. That alone makes the status 1.
+          test "$rc" -eq 1
+          grep -q 'Portainer CE  Docker has not been started yet' "$RUNNER_TEMP/full.log"
           run /bin/bash "$home/dotfiles/bin/bin/dotfiles" status | grep '34 ok, 1 missing, 0 need attention'
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
