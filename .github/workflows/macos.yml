@@ -432,16 +432,17 @@ jobs:
             [[ "$line" == *Opus*/tmp* ]]
           done
           cat >"$RUNNER_TEMP/parts.py" <<'PY'
-          import json, os, pathlib, select, subprocess, sys
+          import json, pathlib, select, subprocess, sys, tomllib
           home = pathlib.Path(sys.argv[1])
           read = lambda name: json.loads((home / name).read_text())
           claude, servers = read(".claude/settings.json"), read(".claude.json")
-          codex = (home / ".codex/config.toml").read_text()
+          # Values, because Boost rewrites this file in its own style.
+          codex = tomllib.loads((home / ".codex/config.toml").read_text())
           checks = {
               "claude setting": claude.get("mine") == 1,
               "claude hook": "echo mine" in json.dumps(claude["hooks"]["SessionStart"]),
               "claude server": servers["mcpServers"]["mine"] == {"command": "mine"} and servers["other"] == 1,
-              "codex": 'mine = "kept"' in codex and "[mcp_servers.mine]" in codex,
+              "codex": codex.get("mine") == "kept" and codex["mcp_servers"]["mine"] == {"command": "mine"},
               "cursor": read(".cursor/cli-config.json").get("mine") == 1,
           }
           hello = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
@@ -469,7 +470,7 @@ jobs:
               print("ok" if passed else "WRONG", name)
           sys.exit(not all(checks.values()))
           PY
-          python3 "$RUNNER_TEMP/parts.py" "$home"
+          "$home/agentbot/.venv/bin/python" "$RUNNER_TEMP/parts.py" "$home"
           for part in graphify boost; do
             run "$home/bin/agentbot" "$part" status | tee "$RUNNER_TEMP/$part.status"
             grep -Eq 'State +\| ready' "$RUNNER_TEMP/$part.status"
