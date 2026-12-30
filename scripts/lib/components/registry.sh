@@ -230,9 +230,11 @@ comp_define boost_cli \
 comp_define powershell \
 	--label 'PowerShell (pwsh)' \
 	--plan 'PowerShell' \
+	--platforms 'wsl linux macos' \
 	--detail 'Microsoft repo + powershell' \
+	--tags 'powershell' \
 	--order 4 \
-	--desc $'Installs Microsoft PowerShell from packages.microsoft.com.\nAdds the Microsoft apt repository if missing, then installs powershell.'
+	--desc $'Installs Microsoft PowerShell from packages.microsoft.com.\nAdds the Microsoft apt repository if missing, then installs powershell.\nOn a Mac: from Homebrew.'
 
 comp_define go \
 	--label 'Go (asdf)' \
@@ -444,16 +446,18 @@ comp_define antigravity_cli \
 comp_define ubuntu_sans_mono_fonts \
 	--label 'Ubuntu Sans Mono fonts' \
 	--plan 'Ubuntu Sans Mono fonts' \
+	--platforms 'wsl linux macos' \
 	--detail 'Ubuntu Sans Mono -> WSL + Windows user fonts' \
 	--order 17 \
-	--desc $'Downloads the latest official Ubuntu Sans Mono static fonts to ~/.local/share/fonts/.\nAlso installs for the current Windows user when WSL interop is available.'
+	--desc $'Downloads the latest official Ubuntu Sans Mono static fonts to ~/.local/share/fonts/.\nAlso installs for the current Windows user when WSL interop is available.\nOn a Mac: to ~/Library/Fonts.'
 
 comp_define obsidian \
-	--label 'Obsidian (desktop app via WSLg)' \
+	--label 'Obsidian (desktop app)' \
 	--plan 'Obsidian' \
+	--platforms 'wsl linux macos' \
 	--detail 'official .deb, SHA-256 verified' \
 	--order 18 \
-	--desc $'Installs the Obsidian desktop app from its official amd64 .deb after verifying\nthe SHA-256 digest GitHub publishes. It opens on the Windows desktop through\nWSLg; skipped when the session has no GUI display.'
+	--desc $'Installs the Obsidian desktop app from its official amd64 .deb after verifying\nthe SHA-256 digest GitHub publishes. It opens on the Windows desktop through\nWSLg; skipped when the session has no GUI display.\nOn a Mac: the app from Homebrew, which then updates itself.'
 
 comp_define dotfiles \
 	--label 'Apply dotfiles (stow)' \
@@ -708,11 +712,17 @@ comp_plan_row() {
 		detail="${COMP_PLAN_DETAILS[$key]:-}"
 		if comp_uses_homebrew; then detail="pipx + ${#PYTHON_LIBS[@]} libraries for this user"; fi
 		;;
-	docker)
+	*)
 		detail="${COMP_PLAN_DETAILS[$key]:-}"
-		if comp_uses_homebrew; then detail='the Docker you have, or Colima + Docker CLI'; fi
+		if comp_uses_homebrew; then
+			case "$key" in
+			docker) detail='the Docker you have, or Colima + Docker CLI' ;;
+			powershell) detail='from Homebrew' ;;
+			ubuntu_sans_mono_fonts) detail='Ubuntu Sans Mono -> ~/Library/Fonts' ;;
+			obsidian) detail='app from Homebrew, updates itself' ;;
+			esac
+		fi
 		;;
-	*) detail="${COMP_PLAN_DETAILS[$key]:-}" ;;
 	esac
 	ui_print_plan_row "$label" "$detail" 1
 }

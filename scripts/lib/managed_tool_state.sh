@@ -522,3 +522,28 @@ _gh_local_state() {
 	tool_reports_version "$version" "$binary" --version || return 1
 	printf '%s|%s\n' "$version" "$owner"
 }
+
+# --- Ubuntu Sans Mono and Obsidian ---
+
+ubuntu_sans_mono_font_dir() {
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		printf '%s\n' "$HOME/Library/Fonts/ubuntu-sans-mono"
+	else
+		printf '%s\n' "$HOME/.local/share/fonts/ubuntu-sans-mono"
+	fi
+}
+
+# The app on a Mac, whoever installed it.
+obsidian_mac_app() {
+	local dir
+	for dir in "${DOTFILES_MAC_APPLICATIONS:-/Applications}" "$HOME/Applications"; do
+		[[ -d "$dir/Obsidian.app" ]] || continue
+		printf '%s\n' "$dir/Obsidian.app"
+		return 0
+	done
+	return 1
+}
+
+obsidian_mac_version() {
+	plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null
+}

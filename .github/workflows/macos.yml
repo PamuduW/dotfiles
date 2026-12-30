@@ -162,10 +162,10 @@ jobs:
           DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
           test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
           grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
-          grep -q '29 component(s) look good' "$RUNNER_TEMP/components-1.log"
+          grep -q '32 component(s) look good' "$RUNNER_TEMP/components-1.log"
           DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '29 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          grep -q '32 component(s) look good' "$RUNNER_TEMP/components-2.log"
           # asdf is asked for the latest Go each time, and keeps the one it has.
           if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log" | grep -v 'Install Go latest via asdf'; then
             echo 'The second install was not a no-op.'
@@ -189,7 +189,7 @@ jobs:
           # Everything it installed, from a shell with none of it on PATH. Only the
           # Git identity, which nobody gave, and Portainer are missing.
           on_mac bin/bin/dotfiles status | tee "$RUNNER_TEMP/status.log"
-          grep -q '30 ok, 2 missing, 0 need attention' "$RUNNER_TEMP/status.log"
+          grep -q '33 ok, 2 missing, 0 need attention' "$RUNNER_TEMP/status.log"
 
       # From the environment a new window starts with: no Homebrew, no GNU tools.
       - name: The linked shell files work in Homebrew's Bash
@@ -259,6 +259,9 @@ jobs:
           check graphify "$(grep -c '"nodes"' graph-check/graphify-out/graph.json)" 1
           call='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}'
           check 'terraform mcp' "$( (echo "$call"; sleep 3) | terraform-mcp-server stdio --toolsets registry 2>/dev/null | grep -c '"serverInfo"')" 1
+          check pwsh "$(pwsh -NoProfile -Command '[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture')" Arm64
+          check 'obsidian build' "$(lipo -archs /Applications/Obsidian.app/Contents/MacOS/Obsidian | grep -cw arm64)" 1
+          check 'obsidian signature' "$(codesign --verify --deep --strict /Applications/Obsidian.app >/dev/null 2>&1; echo $?)" 0
           check compose "$(docker compose version | grep -c 'Compose version')" 1
           check buildx "$(docker buildx version | grep -c buildx)" 1
           check 'docker context' "$(docker context show)" default
@@ -278,6 +281,15 @@ jobs:
           fresh /opt/homebrew/bin/bash -lc "source '$RUNNER_TEMP/tools-check.sh'" 2>&1 | tee "$RUNNER_TEMP/tools.log"
           grep -qx finished "$RUNNER_TEMP/tools.log"
           if grep WRONG "$RUNNER_TEMP/tools.log"; then exit 1; fi
+          # macOS reads fonts from the account's own folder, whatever HOME says.
+          mkdir -p ~/Library/Fonts
+          cp -R "$home/Library/Fonts/ubuntu-sans-mono" ~/Library/Fonts/
+          for _ in 1 2 3 4 5 6; do
+            system_profiler SPFontsDataType >"$RUNNER_TEMP/fonts.log" 2>/dev/null
+            ! grep -q 'ubuntu-sans-mono/UbuntuSansMono-Regular.ttf' "$RUNNER_TEMP/fonts.log" || break
+            sleep 5
+          done
+          grep -m1 'ubuntu-sans-mono/UbuntuSansMono-Regular.ttf' "$RUNNER_TEMP/fonts.log"
           # The system Bash stops early, and the Git command moves to a newer one.
           fresh /bin/bash -lic 'type __dotfiles_prompt' 2>&1 | tee "$RUNNER_TEMP/old.log" || true
           grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"

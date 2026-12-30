@@ -21,6 +21,9 @@ cmake  # Cross-platform build-system generator
 # @python
 pipx  # Isolated installer and launcher for Python command-line applications
 
+# @powershell
+powershell  # Microsoft PowerShell; brings the .NET runtime
+
 # @docker
 colima  # Linux virtual machine that runs Docker containers
 docker  # Docker command-line client

@@ -489,7 +489,8 @@ upgrade_lazydocker() {
 
 # --- Ubuntu Sans Mono fonts — opt-in ---
 ubuntu_sans_mono_installed_version() {
-	local font_dir="$HOME/.local/share/fonts/ubuntu-sans-mono"
+	local font_dir
+	font_dir="$(ubuntu_sans_mono_font_dir)"
 	if [[ -d "$font_dir" ]] && compgen -G "${font_dir}/*.ttf" >/dev/null 2>&1; then
 		if [[ ! -L "$font_dir" && -f "${font_dir}/.version" && ! -L "${font_dir}/.version" ]]; then
 			cat "${font_dir}/.version"
@@ -525,7 +526,7 @@ upgrade_ubuntu_sans_mono() {
 		return 0
 	fi
 	if ! _version_gt "$latest" "$installed"; then
-		install_ubuntu_sans_mono_windows "$HOME/.local/share/fonts/ubuntu-sans-mono" --quiet-current || return $?
+		install_ubuntu_sans_mono_windows "$(ubuntu_sans_mono_font_dir)" --quiet-current || return $?
 		log_skip "Ubuntu Sans Mono fonts already up to date (${installed})"
 		upgrade_result_set already-current
 		return 0

@@ -29,6 +29,7 @@ On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
 `infracost`, `python`, `nodejs`, `chrome_headless`, the four npm tools,
 `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `graphify_cli`,
 `go`, `direnv`, `terraform_mcp`, `docker`, `portainer`, `lazydocker`,
+`powershell`, `ubuntu_sans_mono_fonts`, `obsidian`,
 `git_credential` and `dotfiles`. The GitHub CLI
 comes with `system_packages` there. `python` installs pipx from Homebrew and the
 common libraries into your own library folder. A login Bash that an agent or
@@ -248,6 +249,18 @@ IDs. It creates fresh containers stopped. It replaces an outdated container
 only when its data volume, Docker socket, ports, and restart policy match the
 Dotfiles-managed layout. The replacement reuses `portainer_data` and remains
 stopped. A custom layout is preserved and reported for manual review.
+
+## Fonts, PowerShell and Obsidian on a Mac
+
+The fonts go to `~/Library/Fonts/ubuntu-sans-mono`; other fonts are not touched.
+PowerShell is Homebrew's formula, which brings the .NET runtime, and `dotfiles
+update` upgrades it with the other listed packages. A `pwsh` from elsewhere is
+kept.
+
+Obsidian is Homebrew's cask. An `Obsidian.app` already in `/Applications` or
+`~/Applications` is kept. Obsidian updates itself, so `dotfiles update` leaves it
+alone. Its own updates do not renew the Electron shell around it; for that,
+close Obsidian and run `brew upgrade --cask --greedy obsidian`.
 
 ## Docker on a Mac
 

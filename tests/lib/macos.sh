@@ -6,14 +6,14 @@
 
 REAL_GIT="${DOTFILES_REAL_GIT:-/usr/bin/git}"
 
-# The host's programs without its Docker: these tests must neither find it nor
-# reach the containers behind it.
+# The host's programs without its Docker, so these tests can never reach real
+# containers, and without tools whose absence they check.
 mac_system_tools() {
 	MAC_SYSTEM="$TEST_HARNESS_ROOT/mac-system-tools"
 	[[ ! -d "$MAC_SYSTEM" ]] || return 0
 	mkdir -p -- "$MAC_SYSTEM"
 	ln -s -- /usr/bin/* "$MAC_SYSTEM/"
-	rm -f -- "$MAC_SYSTEM"/{docker,docker-compose,colima,limactl,podman}
+	rm -f -- "$MAC_SYSTEM"/{docker,docker-compose,colima,limactl,podman,pwsh,obsidian}
 }
 
 # make_mac <name> [machine] [translated]: MAC holds bin/ (the system PATH),
@@ -52,6 +52,9 @@ command="$1 $2 $3"
 case "$command" in
 "list --formula -1") cat "$state/installed"; exit ;;
 "list --formula --pinned") cat "$state/pinned"; exit ;;
+"install --cask obsidian")
+	[ ! -e "$state/offline" ] || { echo "Error: could not resolve host" >&2; exit 1; }
+	mkdir -p "$DOTFILES_MAC_APPLICATIONS/Obsidian.app/Contents"; exit ;;
 "outdated --formula --quiet")
 	shift 3; found=0
 	for name; do if grep -Fxq "$name" "$state/outdated"; then echo "$name"; found=1; fi; done

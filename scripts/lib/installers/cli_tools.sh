@@ -385,6 +385,12 @@ install_powershell() {
 		return 0
 	fi
 
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		# shellcheck disable=SC2046  # Component package tags are an internal word list.
+		brew_install_packages $(comp_package_tags powershell)
+		return $?
+	fi
+
 	if [[ ! -f /etc/os-release ]]; then
 		echo "  Could not detect OS version (/etc/os-release missing)." >&2
 		return 1

@@ -226,6 +226,8 @@ collect_component_probe_results() {
 # `python3` belongs to the optional `python` component, so a first setup that
 # deselects it prints its install summary with no interpreter.
 _COMP_PYTHON_PROBES=(ubuntu_sans_mono_fonts dotfiles wsl_conf git_identity git_credential)
+# The Python one looks only where Linux keeps fonts.
+[[ "${OSTYPE:-}" != darwin* ]] || _COMP_PYTHON_PROBES=("${_COMP_PYTHON_PROBES[@]:1}")
 # What the stream writes where such a probe's result will go.
 _COMP_PROBE_PENDING=$'\x02'
 
@@ -1063,7 +1065,7 @@ _comp_classify_ubuntu_sans_mono_fonts() {
 
 _comp_probe_ubuntu_sans_mono_fonts() {
 	local font_dir count='' ver='' present=0
-	font_dir="$HOME/.local/share/fonts/ubuntu-sans-mono"
+	font_dir="$(ubuntu_sans_mono_font_dir)"
 
 	if [[ -d "$font_dir" ]] && compgen -G "${font_dir}/*.ttf" >/dev/null 2>&1; then
 		present=1
@@ -1072,12 +1074,25 @@ _comp_probe_ubuntu_sans_mono_fonts() {
 		[[ -f "${font_dir}/.version" ]] && ver="$(cat "${font_dir}/.version")"
 	fi
 
+	if [[ "$present" == 0 && "${OSTYPE:-}" == darwin* ]]; then
+		printf 'missing|fonts not in ~/Library/Fonts/ubuntu-sans-mono\n'
+		return 0
+	fi
 	comp_classify ubuntu_sans_mono_fonts "$present" "$count" "$ver"
 }
 
-# Local state only: the installed .deb, or an obsidian on PATH that is not it.
+# Local state only: the app on a Mac, the installed .deb, or an obsidian on PATH that is not it.
 _comp_probe_obsidian() {
 	local ver='' path='' found=0 owned=0
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		if path="$(obsidian_mac_app)"; then
+			ver="$(obsidian_mac_version "$path")"
+			printf 'installed|%s (updates itself)\n' "${ver:-$path}"
+		else
+			printf 'missing|Obsidian.app not in Applications\n'
+		fi
+		return 0
+	fi
 	ver="$(dpkg-query -W -f='${Status}\t${Version}\n' obsidian 2>/dev/null |
 		awk -F'\t' '$1 == "install ok installed" { print $2 }')"
 	if [[ -n "$ver" ]]; then

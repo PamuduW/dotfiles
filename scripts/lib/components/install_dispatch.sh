@@ -187,7 +187,7 @@ _install_needs_package_index() {
 
 _run_install_preamble() {
 	if comp_uses_homebrew; then
-		is_on system_packages || is_on python || is_on docker || return 0
+		is_on system_packages || is_on python || is_on powershell || is_on docker || is_on obsidian || return 0
 		log_step 'Refresh Homebrew index'
 		if ! _run_quiet_command 'Homebrew index refresh' brew_refresh_index; then
 			log_warn 'Homebrew index refresh failed'

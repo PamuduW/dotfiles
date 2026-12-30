@@ -78,10 +78,13 @@ brew_install_packages() {
 # The listed packages with a newer version, one per line. Reads the cached
 # index; pinned packages are left out.
 brew_outdated_managed() {
-	local installed outdated pinned rc=0
-	local -a names=()
-	# shellcheck disable=SC2046  # Component package tags are an internal word list.
-	installed="$(brew_managed_packages installed $(comp_package_tags system_packages) $(comp_package_tags python) $(comp_package_tags docker))" || return 1
+	local installed outdated pinned key rc=0
+	local -a names=() tags=()
+	for key in system_packages python powershell docker; do
+		read -ra names <<<"$(comp_package_tags "$key")"
+		tags+=("${names[@]}")
+	done
+	installed="$(brew_managed_packages installed "${tags[@]}")" || return 1
 	[[ -n "$installed" ]] || return 0
 	mapfile -t names <<<"$installed"
 	pinned="$(_brew list --formula --pinned)" || return 1
