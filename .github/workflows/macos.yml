@@ -283,8 +283,8 @@ jobs:
           grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"
           fresh /bin/bash "$home/bin/git" --version
 
-      # Colima needs hardware virtualization, which hosted runners may not have.
-      # This reports what happened and never fails the job.
+      # Colima needs hardware virtualization. GitHub's arm64 runners report none
+      # (kern.hv_support 0), so there this only says that it was skipped.
       - name: Portainer runs in Colima, where virtualization is available
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -294,7 +294,10 @@ jobs:
         run: |
           set -o pipefail
           home="$RUNNER_TEMP/dotfiles-home"
-          sysctl kern.hv_support
+          if [ "$(sysctl -n kern.hv_support)" != 1 ]; then
+            echo 'Skipped: this runner has no hardware virtualization.'
+            exit 0
+          fi
           run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
           run DOTFILES_COMPONENTS=portainer /bin/bash "$home/dotfiles/install.sh" --install
           run /opt/homebrew/bin/bash -lic '
