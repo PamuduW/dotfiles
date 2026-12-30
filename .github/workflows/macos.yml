@@ -295,6 +295,64 @@ jobs:
           grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"
           fresh /bin/bash "$home/bin/git" --version
 
+      # Dotfiles' own tests of what the simulated Mac can only imitate: Git's
+      # guards, tmux and the browser opener, with Homebrew's Bash and Git.
+      - name: The Git guards and task shells pass their tests on a Mac
+        if: ${{ !cancelled() }}
+        run: |
+          cd dotfiles
+          PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
+          failed=0
+          for test in git_wrapper git_config task_shell; do
+            echo "== $test"
+            DOTFILES_REAL_GIT=/opt/homebrew/bin/git /opt/homebrew/bin/bash "tests/test_$test.sh" || failed=1
+          done
+          exit "$failed"
+
+      - name: Shortcuts, full update and two installs at once
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          cat >"$RUNNER_TEMP/shortcuts.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          check ex "$(ex "$HOME" >/dev/null 2>&1; echo $?)" 0
+          check 'ex, no such folder' "$(ex "$HOME/none" >/dev/null 2>&1; echo $?)" 1
+          check 'browser is left to macOS' "${BROWSER:-unset}" unset
+          check 'lab-shell refuses' "$(lab-shell true 2>&1; echo $?)" $'lab-shell requires /usr/bin/bwrap. No command ran.\n127'
+          check 'cloud-lab refuses' "$(cloud-lab --verify >/dev/null 2>&1; [ $? -ne 0 ] && echo yes)" yes
+          check 'codex-rc usage' "$(codex-rc wrong >/dev/null 2>&1; echo $?)" 64
+          echo finished
+          BASH
+          run /opt/homebrew/bin/bash -lic "source '$RUNNER_TEMP/shortcuts.sh'" | tee "$RUNNER_TEMP/shortcuts.log"
+          grep -qx finished "$RUNNER_TEMP/shortcuts.log"
+          if grep WRONG "$RUNNER_TEMP/shortcuts.log"; then exit 1; fi
+          # Two whole installs of the same tools, replacing them, at once.
+          for n in 1 2; do
+            run DOTFILES_COMPONENTS=vale,trivy,zizmor,direnv DOTFILES_FORCE_REINSTALL=1 /bin/bash "$home/dotfiles/install.sh" --install >"$RUNNER_TEMP/at-once-$n.log" &
+            pids[n]=$!
+          done
+          for n in 1 2; do
+            wait "${pids[n]}" || { cat "$RUNNER_TEMP/at-once-$n.log"; exit 1; }
+            grep '4 component(s) look good' "$RUNNER_TEMP/at-once-$n.log"
+          done
+          test -z "$(find "$home/.local/bin" -name '.*' ! -name .)"
+          # Without Agentbot, which has its own step above. A disposable identity,
+          # because the final health check asks for one.
+          git config -f "$home/.gitconfig" user.name 'Dotfiles Test'
+          git config -f "$home/.gitconfig" user.email 'dotfiles-test@example.invalid'
+          rc=0
+          run /bin/bash "$home/dotfiles/bin/bin/dotfiles" full-update | tee "$RUNNER_TEMP/full.log" || rc=$?
+          echo "full update ended with $rc"
+          grep -q 'Agentbot is not installed, so this run updated Dotfiles only' "$RUNNER_TEMP/full.log"
+          grep -q '0 failed; 0 not run' "$RUNNER_TEMP/full.log"
+          if grep -F 'Portainer CE' "$RUNNER_TEMP/full.log" | grep -v missing; then exit 1; fi
+          run /bin/bash "$home/dotfiles/bin/bin/dotfiles" status | grep '34 ok, 1 missing, 0 need attention'
+
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
       - name: Portainer runs in Colima, where virtualization is available
