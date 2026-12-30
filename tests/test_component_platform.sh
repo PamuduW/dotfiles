@@ -17,7 +17,7 @@ test_harness_report_init
 source "$TEST_DIR/lib/macos.sh"
 source "$ROOT/scripts/lib/components/registry.sh"
 
-MAC_COMPONENTS='git_identity system_packages boost_cli lazygit kubeconform tflint zizmor vale yt_dlp trivy infracost dotfiles'
+MAC_COMPONENTS='git_identity system_packages python boost_cli nodejs lazygit kubeconform tflint zizmor vale yt_dlp trivy infracost dotfiles git_credential'
 
 # on <platform>: reload the registry as that system would.
 on() {
@@ -57,6 +57,7 @@ brew_calls() { grep -c "^$1" "$MAC/state/calls" || true; }
 untouched() { [[ ! -s "$FORBIDDEN" ]] || {
 	cat "$FORBIDDEN" >&2; return 1
 }; }
+system_mac_packages() { all_mac_packages | grep -vx pipx; }
 all_mac_packages() { sed -n 's/^\([a-z][^ ]*\)  #.*/\1/p' "$ROOT/packages/packages-macos.txt"; }
 
 # --- the registry ---------------------------------------------------------------
@@ -68,8 +69,8 @@ test_each_system_gets_its_components() (
 	on linux
 	[[ "${COMP_KEYS[*]}" == "${wsl/wsl_conf /}" && "${COMP_INSTALL_ORDER[*]}" == "${order/wsl_conf /}" ]] || return 1
 	on macos
-	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 12 && "${#COMP_INSTALL_ORDER[@]}" -eq 12 ]] || return 1
-	[[ "${COMP_LABELS[10]}" == Infracost* ]] || return 1
+	[[ "${COMP_KEYS[*]}" == "$MAC_COMPONENTS" && "${#COMP_LABELS[@]}" -eq 15 && "${#COMP_INSTALL_ORDER[@]}" -eq 15 ]] || return 1
+	[[ "${COMP_LABELS[12]}" == Infracost* ]] || return 1
 	[[ "${COMP_UNAVAILABLE[lazydocker]}" == 'not available on macOS' ]] || return 1
 	comp_registry_init
 	is_on vale && ! is_on wsl_conf && ! is_on git_identity || return 1
@@ -112,8 +113,8 @@ test_update_steps_follow_availability() (
 		source "$ROOT/scripts/lib/updates/repository.sh"
 		update_step_registry_validate || return 1
 		case "$platform" in
-		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew boost kubeconform tflint zizmor vale yt_dlp trivy infracost lazygit shared repository' ]] ;;
-		*) [[ "${#UPDATE_STEP_KEYS[@]}" -eq 30 && " ${UPDATE_STEP_KEYS[*]} " == ' apt '* && " ${UPDATE_STEP_KEYS[*]} " != *' homebrew '* ]] ;;
+		macos) [[ "${UPDATE_STEP_KEYS[*]}" == 'homebrew python_libs boost kubeconform tflint zizmor vale yt_dlp trivy infracost node npm lazygit shared repository' ]] ;;
+		*) [[ "${#UPDATE_STEP_KEYS[@]}" -eq 30 && " ${UPDATE_STEP_KEYS[*]} " == ' apt '* && " ${UPDATE_STEP_KEYS[*]} " != *' homebrew '* && " ${UPDATE_STEP_KEYS[*]} " != *' python_libs '* ]] ;;
 		esac || return 1
 	done
 	unset 'UPDATE_STEP_COMPONENT[vale]'
@@ -134,8 +135,8 @@ test_status_never_runs_an_excluded_probe() (
 		printf "%s\n" "${rows[@]}"
 		status_print_suggestions rows || true
 	')" || return 1
-	[[ ! -e "$MAC/home/excluded" && "$(sort "$MAC/home/sent")" == $'dotfiles\ngit_identity' ]] || return 1
-	[[ "$(grep -c '|' <<<"$output")" -eq 12 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
+	[[ ! -e "$MAC/home/excluded" && "$(sort "$MAC/home/sent")" == $'dotfiles\ngit_credential\ngit_identity' ]] || return 1
+	[[ "$(grep -c '|' <<<"$output")" -eq 15 && "$output" == *'System packages|'*'packages not installed|missing'* ]] || return 1
 	untouched
 )
 
@@ -155,7 +156,7 @@ test_install_is_complete_and_repeatable() (
 	# What was there stays, and is not asked for again.
 	[[ "$(sort "$MAC/state/installed")" == "$({
 		echo parallel
-		all_mac_packages
+		system_mac_packages
 	} | sort)" ]] || return 1
 	! grep '^install' "$MAC/state/calls" | grep -qw jq || return 1
 	: >"$MAC/state/calls"
@@ -169,7 +170,7 @@ test_one_bad_package_does_not_stop_the_rest() (
 	local output rc=0
 	output="$(in_mac main DOTFILES_COMPONENTS=system_packages)" || rc=$?
 	[[ "$rc" -eq 4 && "$output" == *'not installed: moreutils'* ]] || return 1
-	[[ "$(sort "$MAC/state/installed")" == "$(all_mac_packages | grep -vx moreutils | sort)" ]] && untouched
+	[[ "$(sort "$MAC/state/installed")" == "$(system_mac_packages | grep -vx moreutils | sort)" ]] && untouched
 )
 
 test_offline_and_refused_homebrew_are_reported() (
@@ -237,7 +238,7 @@ test_full_update_selects_only_what_a_mac_has() (
 		full_update_select_applied_components
 		for key in "${!COMP_ON[@]}"; do ! is_on "$key" || echo "ON $key"; done | sort
 	')" || return 1
-	[[ "$output" == $'ON dotfiles\nON system_packages' ]] && untouched
+	[[ "$output" == $'ON dotfiles\nON git_credential\nON python\nON system_packages' ]] && untouched
 )
 
 test_restow_is_refused_from_both_places() (

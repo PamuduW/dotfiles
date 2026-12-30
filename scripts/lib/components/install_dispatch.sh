@@ -23,6 +23,12 @@ _comp_install_system_packages() {
 _comp_install_python() {
 	local tags
 	tags="$(comp_package_tags python)"
+	if comp_uses_homebrew; then
+		# shellcheck disable=SC2086  # Component package tags are an internal word list.
+		brew_install_packages $tags || return $?
+		python_libs_install
+		return
+	fi
 	# shellcheck disable=SC2086 # Component package tags are an internal word list.
 	apt_install_packages $tags
 }
@@ -181,7 +187,7 @@ _install_needs_package_index() {
 
 _run_install_preamble() {
 	if comp_uses_homebrew; then
-		is_on system_packages || return 0
+		is_on system_packages || is_on python || return 0
 		log_step 'Refresh Homebrew index'
 		if ! _run_quiet_command 'Homebrew index refresh' brew_refresh_index; then
 			log_warn 'Homebrew index refresh failed'

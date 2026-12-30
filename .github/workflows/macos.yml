@@ -147,10 +147,18 @@ jobs:
           git clone -q https://github.com/PamuduW/dotfiles-shared "$home/dotfiles-shared"
           cd "$home/dotfiles"
           on_mac() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$home" /bin/bash "$@" </dev/null 2>&1; }
+          # The runner's own Node would satisfy the component. Hide it, so that
+          # nvm installs one.
+          for tool in node npm npx; do
+            ! [ -e "/opt/homebrew/bin/$tool" ] || mv "/opt/homebrew/bin/$tool" "$RUNNER_TEMP/own-$tool"
+          done
+          git config -f "$home/.gitconfig" credential.helper fixture-helper
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
+          test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
+          grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
           on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
           grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
-          grep -q '11 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          grep -q '14 component(s) look good' "$RUNNER_TEMP/components-2.log"
           if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log"; then
             echo 'The second install was not a no-op.'
             exit 1
@@ -162,6 +170,8 @@ jobs:
           grep -Eq '^ *Infracost .*up to date' "$RUNNER_TEMP/dry-run.log"
           grep -Eq '^ *Infracost .*already current' "$RUNNER_TEMP/update.log"
           grep -Eq '^ *Homebrew .*(updated|checked)' "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Node.js \(nvm\) .*already current' "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Python libraries .*already current' "$RUNNER_TEMP/update.log"
           grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
           on_mac bin/bin/dotfiles status
 
@@ -169,7 +179,7 @@ jobs:
       - name: The linked shell files work in Homebrew's Bash
         run: |
           home="$RUNNER_TEMP/dotfiles-home"
-          fresh() { env -i HOME="$home" TERM=dumb PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@" </dev/null; }
+          fresh() { env -i HOME="$home" TMPDIR="$RUNNER_TEMP" TERM=dumb PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@" </dev/null; }
           mkdir -p "$home/.config/agentbot"
           echo 'GITHUB_TOKEN=fixture' >"$home/.config/agentbot/github.env"
           chmod 700 "$home/.config/agentbot"
@@ -182,6 +192,11 @@ jobs:
           check 'no repeated PATH entry' "$(tr : '\n' <<<"$PATH" | sort | uniq -d)" ''
           check token "${GITHUB_MCP_TOKEN:-}" fixture
           check completion "${BASH_COMPLETION_VERSINFO:+loaded}" loaded
+          check node "$(file -b "$(type -P node)")" 'Mach-O 64-bit executable arm64'
+          check npm "$(npm --version >/dev/null && npx --version >/dev/null && echo yes)" yes
+          check pipx "$(pipx --version >/dev/null && echo yes)" yes
+          check python "$(python3 -c 'import PIL.Image, lxml.etree, openpyxl, docx, yaml, requests, bs4, jsonschema; print("yes")')" yes
+          check venv "$(python3 -m venv "$TMPDIR/venv-check" && "$TMPDIR/venv-check/bin/python" -c 'print("yes")')" yes
           check ports "$(alias ports)" "alias ports='lsof -nP -iTCP -sTCP:LISTEN'"
           check wrapper "$(git -C "$HOME/dotfiles" rev-parse --abbrev-ref HEAD)" development
           echo 'from clip' | clip

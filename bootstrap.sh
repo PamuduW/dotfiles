@@ -367,7 +367,7 @@ agentbot_prerequisites() {
 		# Agentbot puts its Python packages in its own environment, and
 		# prepare_macos already found Python.
 		has node && has npx && return 0
-		err 'Agentbot needs Node.js. Install it with "brew install node" or your own version manager, then rerun.'
+		err 'Agentbot needs Node.js. Choose "Dotfiles and Agentbot" to have Dotfiles install it, or install it yourself, then rerun.'
 		return 1
 	fi
 	has python3 || missing+=('python3 (Dotfiles component: python)')

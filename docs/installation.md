@@ -43,7 +43,7 @@ missing from this list:
 brew install bash coreutils flock git grep python3
 ```
 
-Agentbot also needs Node.js. macOS ships Bash 3.2, so a piped run prints a second
+Agentbot also needs Node.js, which the Dotfiles `nodejs` component installs. macOS ships Bash 3.2, so a piped run prints a second
 command that uses Homebrew's Bash. GNU tools go first on `PATH` only inside
 Dotfiles and Agentbot processes.
 

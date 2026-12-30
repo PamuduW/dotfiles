@@ -384,6 +384,10 @@ if ! declare -F tool_resolve >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/tool_resolve.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/lib/tool_resolve.sh"
 fi
+if ! declare -F python_libs_missing >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/python_libs.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/python_libs.sh"
+fi
 if ! declare -F read_packages_by_tags >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/package_metadata.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/package_metadata.sh"
@@ -694,6 +698,20 @@ _comp_classify_python_runtime() {
 	fi
 }
 
+_comp_probe_python_homebrew() {
+	local row missing
+	row="$(_comp_probe_homebrew_packages python)"
+	if [[ "$row" != installed\|* ]]; then
+		printf '%s\n' "$row"
+	elif ! missing="$(python_libs_missing 2>/dev/null)"; then
+		printf 'check|library state unknown (python3 did not answer)\n'
+	elif [[ -n "$missing" ]]; then
+		printf 'missing|libraries not installed: %s\n' "${missing//$'\n'/, }"
+	else
+		printf 'installed|pipx, %d libraries; python3 pip venv ready\n' "${#PYTHON_LIBS[@]}"
+	fi
+}
+
 # Interrogation. The branch below is on raw answers, not on a reading: a working
 # runtime is the precondition for asking about packages at all.
 _comp_probe_python() {
@@ -708,6 +726,10 @@ _comp_probe_python() {
 	fi
 
 	if ((python3_present && pip_ok && venv_ok)); then
+		if comp_uses_homebrew; then
+			_comp_probe_python_homebrew
+			return
+		fi
 		_comp_probe_apt_packages_for_component python 'Python packages' '; python3 pip venv ready'
 		return
 	fi

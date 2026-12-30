@@ -17,6 +17,9 @@ tree  # Recursive directory tree viewer
 pkgconf  # Compiler and linker flag discovery for installed libraries
 cmake  # Cross-platform build-system generator
 
+# @python
+pipx  # Isolated installer and launcher for Python command-line applications
+
 # @cli
 duf  # Human-friendly disk usage viewer
 ripgrep  # Fast recursive text search

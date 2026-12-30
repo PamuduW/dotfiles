@@ -204,10 +204,11 @@ comp_define system_packages \
 comp_define python \
 	--label 'Python packages (runtime + common libraries)' \
 	--plan 'Python packages' \
+	--platforms 'wsl linux macos' \
 	--detail '13 apt packages' \
 	--tags 'python' \
 	--order 2 \
-	--desc $'Installs the Python runtime and common scripting libraries globally via apt.\nIncludes pip, venv, pipx, HTTP, YAML, HTML, JSON Schema, and document tooling.'
+	--desc $'Installs the Python runtime and common scripting libraries globally via apt.\nOn a Mac: pipx from Homebrew, and the libraries for your user only.\nIncludes pip, venv, pipx, HTTP, YAML, HTML, JSON Schema, and document tooling.'
 
 comp_define graphify_cli \
 	--label 'Graphify CLI' \
@@ -242,6 +243,7 @@ comp_define go \
 comp_define nodejs \
 	--label 'Node.js LTS (nvm)' \
 	--plan 'Node.js' \
+	--platforms 'wsl linux macos' \
 	--detail 'latest LTS via nvm' \
 	--order 12 \
 	--desc $'Installs the latest Node.js LTS via nvm (Node Version Manager).\nAlso provides npm for Node-based tools and development workflows.'
@@ -456,9 +458,10 @@ comp_define wsl_conf \
 comp_define git_credential \
 	--label 'Git config (credentials + submodules)' \
 	--plan 'Git config' \
-	--detail 'GCM + recursive submodule defaults' \
+	--platforms 'wsl linux macos' \
+	--detail 'credential helper + recursive submodule defaults' \
 	--order 8 \
-	--desc $'Sets credential.helper to Windows GCM for HTTPS when available.\nSets submodule.recurse, fetch.recurseSubmodules, push.recurseSubmodules=check, and status.submoduleSummary.'
+	--desc $'Sets credential.helper to Windows GCM for HTTPS when available. Any other\nhelper is kept, including the macOS Keychain one Homebrew Git comes with.\nSets submodule.recurse, fetch.recurseSubmodules, push.recurseSubmodules=check, and status.submoduleSummary.'
 
 comp_registry_finalize
 # An unknown system gets nothing rather than a guess.
@@ -683,6 +686,10 @@ comp_plan_row() {
 		# shellcheck disable=SC2086 # Component package tags are an internal word list.
 		count="$(read_packages_by_tags $tags | wc -l)"
 		detail="${count} packages (@${tags// / @})"
+		;;
+	python)
+		detail="${COMP_PLAN_DETAILS[$key]:-}"
+		if comp_uses_homebrew; then detail="pipx + ${#PYTHON_LIBS[@]} libraries for this user"; fi
 		;;
 	*) detail="${COMP_PLAN_DETAILS[$key]:-}" ;;
 	esac

@@ -59,6 +59,7 @@ configure_wsl() {
 
 find_windows_git_credential_manager() {
 	local path
+	[[ "$OSTYPE" != darwin* ]] || return 1
 	local -a candidates=(
 		"/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe"
 		"/mnt/c/Program Files (x86)/Git/mingw64/bin/git-credential-manager.exe"
@@ -124,7 +125,7 @@ configure_git_settings() {
 		git config --global credential.helper "$gcm_path" || return 1
 		log_ok "Git credential helper: $gcm_path"
 	else
-		log_skip "Windows Git Credential Manager not found; HTTPS credential helper is optional"
+		log_skip "No Windows Git Credential Manager; any credential helper you already use is kept"
 	fi
 }
 

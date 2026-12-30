@@ -26,7 +26,9 @@ left, so none of them decides availability for itself. `wsl_conf` is WSL only.
 
 On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
 `lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
-`infracost` and `dotfiles`. The GitHub CLI comes with `system_packages` there.
+`infracost`, `python`, `nodejs`, `git_credential` and `dotfiles`. The GitHub CLI
+comes with `system_packages` there. `python` installs pipx from Homebrew and the
+common libraries into your own library folder.
 The shell files apply in Homebrew's Bash; see
 [macOS installation](installation.md#macos-in-progress). `clip` and `ex` use the
 Mac clipboard and Finder, and the offline labs refuse to open because they need

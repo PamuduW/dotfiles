@@ -12,6 +12,13 @@ install_node_via_nvm() {
 	local NVM_DIR="${HOME}/.nvm"
 	local NVM_MIN_NODE="24"
 
+	# Only a shell that read .bashrc has nvm's Node on PATH. Without this, setup
+	# run from any other shell would install over the one nvm already has.
+	if ! command -v node >/dev/null 2>&1 && [[ -s "$NVM_DIR/nvm.sh" ]]; then
+		# shellcheck source=/dev/null
+		. "$NVM_DIR/nvm.sh" || true
+	fi
+
 	if command -v node >/dev/null 2>&1; then
 		local current_major
 		current_major="$(node --version | grep -oP '^v\K[0-9]+')"

@@ -22,7 +22,11 @@ failures are named. The list leaves out:
   `xdg-utils`
 - `xlsx2csv`, which Homebrew does not have
 - LibreOffice and Inkscape, which are Mac applications rather than formulae
-- the `@python` group, until Python gets its own Mac setup
+- the Python libraries in the `@python` group. Homebrew does not have most of
+  them, so `scripts/lib/python_libs.sh` installs them with pip into your own
+  library folder (`~/Library/Python`), where `python3` finds them. Homebrew's
+  and Apple's Python folders are not written to. After Homebrew moves to a new
+  Python version, run the Python component again.
 
 ## Installer behavior
 

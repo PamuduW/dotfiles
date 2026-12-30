@@ -81,7 +81,7 @@ brew_outdated_managed() {
 	local installed outdated pinned rc=0
 	local -a names=()
 	# shellcheck disable=SC2046  # Component package tags are an internal word list.
-	installed="$(brew_managed_packages installed $(comp_package_tags system_packages))" || return 1
+	installed="$(brew_managed_packages installed $(comp_package_tags system_packages) $(comp_package_tags python))" || return 1
 	[[ -n "$installed" ]] || return 0
 	mapfile -t names <<<"$installed"
 	pinned="$(_brew list --formula --pinned)" || return 1
