@@ -409,9 +409,12 @@ jobs:
           run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
           snapshot() {
             (cd "$home" && find .agents .claude .claude.json .codex .cursor .gemini .config .boost bin \
-              \( -type f -o -type l \) ! -path '*/backups/*' ! -name '*.agentbot-backup' ! -name .skill-lock.json |
+              \( -type f -o -type l \) ! -path '*/backups/*' ! -name '*.agentbot-backup' ! -name '*.bak' ! -name .skill-lock.json |
               sort | while read -r file; do
-                if [ -L "$file" ]; then echo "$file -> $(readlink "$file")"; else echo "$file $(cksum <"$file")"; fi
+                # Boost sorts the keys the next time it runs, so compare values.
+                if [ "$file" = .claude/settings.json ]; then
+                  echo "$file $(python3 -m json.tool --sort-keys "$file" | cksum)"
+                elif [ -L "$file" ]; then echo "$file -> $(readlink "$file")"; else echo "$file $(cksum <"$file")"; fi
               done)
           }
           for n in 1 2; do
