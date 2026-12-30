@@ -381,8 +381,90 @@ jobs:
           # here. A real home is not, and Boost storage refuses links.
           run TMPDIR="$(cd "$TMPDIR" && pwd -P)" .venv/bin/python -m unittest -b \
             tests.test_boost_engine tests.test_workspace_memory \
+            tests.test_mac_statuslines tests.test_claude_statusline tests.test_cursor_statusline \
+            tests.test_mcp_service tests.test_vscode.MacHostTests \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
+
+      # Every part Agentbot sets up, twice, over settings somebody already has.
+      - name: Agentbot sets up its seven parts and keeps personal settings
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tools="$RUNNER_TEMP/dotfiles-home"
+          home="$RUNNER_TEMP/home of me"
+          mkdir -p "$home"/{.claude,.codex,.cursor,.gemini/antigravity-cli,.local/bin}
+          for repo in agentbot dotfiles-shared; do
+            git clone -q -b development "https://github.com/PamuduW/$repo" "$home/$repo"
+          done
+          ln -s "$tools/.nvm" "$home/.nvm"
+          for tool in boost graphify; do ln -s "$tools/.local/bin/$tool" "$home/.local/bin/$tool"; done
+          echo '{"mine": 1, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}' >"$home/.claude/settings.json"
+          printf 'mine = "kept"\n[mcp_servers.mine]\ncommand = "mine"\n' >"$home/.codex/config.toml"
+          echo '{"mine": 1}' >"$home/.cursor/cli-config.json"
+          echo '{"mcpServers": {"mine": {"command": "mine"}}, "other": 1}' >"$home/.claude.json"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          snapshot() {
+            (cd "$home" && find .agents .claude .claude.json .codex .cursor .gemini .config .boost bin \
+              \( -type f -o -type l \) ! -path '*/backups/*' ! -name '*.agentbot-backup' ! -name .skill-lock.json |
+              sort | while read -r file; do
+                if [ -L "$file" ]; then echo "$file -> $(readlink "$file")"; else echo "$file $(cksum <"$file")"; fi
+              done)
+          }
+          for n in 1 2; do
+            run /bin/bash "$home/agentbot/install.sh" install | tee "$RUNNER_TEMP/parts-$n.log"
+            snapshot >"$RUNNER_TEMP/parts-$n.files"
+          done
+          wc -l "$RUNNER_TEMP/parts-2.files"
+          diff "$RUNNER_TEMP/parts-1.files" "$RUNNER_TEMP/parts-2.files"
+          for client in claude cursor; do
+            line="$(echo '{"model":{"display_name":"Opus"},"cwd":"/tmp"}' |
+              env -i HOME="$home" PATH=/usr/bin:/bin "$home/.$client/statusline-command.sh")"
+            echo "$client status line: $line"
+            [[ "$line" == *Opus*/tmp* ]]
+          done
+          cat >"$RUNNER_TEMP/parts.py" <<'PY'
+          import json, os, pathlib, select, subprocess, sys
+          home = pathlib.Path(sys.argv[1])
+          read = lambda name: json.loads((home / name).read_text())
+          claude, servers = read(".claude/settings.json"), read(".claude.json")
+          codex = (home / ".codex/config.toml").read_text()
+          checks = {
+              "claude setting": claude.get("mine") == 1,
+              "claude hook": "echo mine" in json.dumps(claude["hooks"]["SessionStart"]),
+              "claude server": servers["mcpServers"]["mine"] == {"command": "mine"} and servers["other"] == 1,
+              "codex": 'mine = "kept"' in codex and "[mcp_servers.mine]" in codex,
+              "cursor": read(".cursor/cli-config.json").get("mine") == 1,
+          }
+          hello = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+              "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})
+          launcher, started = str(home / "bin/agentbot"), []
+          for name, server in sorted(servers["mcpServers"].items()):
+              if name == "mine" or "command" not in server:
+                  continue
+              checks[f"{name} names the launcher"] = server["command"] == launcher
+              child = subprocess.Popen([server["command"], *server.get("args", [])], stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/",
+                  env={"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
+              try:
+                  child.stdin.write(hello + "\n"); child.stdin.flush()
+              except BrokenPipeError:
+                  pass
+              ready = select.select([child.stdout], [], [], 40)[0]
+              answer = child.stdout.readline().strip() if ready else "no answer"
+              child.kill(); child.wait()
+              print(f"{name}: {answer[:150]}")
+              if '"serverInfo"' in answer:
+                  started.append(name)
+          checks["a server starts by its registered command"] = bool(started)
+          for name, passed in checks.items():
+              print("ok" if passed else "WRONG", name)
+          sys.exit(not all(checks.values()))
+          PY
+          python3 "$RUNNER_TEMP/parts.py" "$home"
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
