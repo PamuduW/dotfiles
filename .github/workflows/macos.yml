@@ -401,7 +401,7 @@ jobs:
             git clone -q -b development "https://github.com/PamuduW/$repo" "$home/$repo"
           done
           ln -s "$tools/.nvm" "$home/.nvm"
-          for tool in boost graphify; do ln -s "$tools/.local/bin/$tool" "$home/.local/bin/$tool"; done
+          for tool in boost graphify claude codex agent cursor-agent; do ln -s "$tools/.local/bin/$tool" "$home/.local/bin/$tool"; done
           echo '{"mine": 1, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}' >"$home/.claude/settings.json"
           printf 'mine = "kept"\n[mcp_servers.mine]\ncommand = "mine"\n' >"$home/.codex/config.toml"
           echo '{"mine": 1}' >"$home/.cursor/cli-config.json"
@@ -416,6 +416,8 @@ jobs:
           }
           for n in 1 2; do
             run /bin/bash "$home/agentbot/install.sh" install | tee "$RUNNER_TEMP/parts-$n.log"
+            # Graphify's part of an install only refreshes what this turned on.
+            [[ "$n" == 2 ]] || run "$home/bin/agentbot" graphify setup
             snapshot >"$RUNNER_TEMP/parts-$n.files"
           done
           wc -l "$RUNNER_TEMP/parts-2.files"
@@ -465,6 +467,14 @@ jobs:
           sys.exit(not all(checks.values()))
           PY
           python3 "$RUNNER_TEMP/parts.py" "$home"
+          for part in graphify boost; do
+            run "$home/bin/agentbot" "$part" status | tee "$RUNNER_TEMP/$part.status"
+            grep -Eq 'State +\| ready' "$RUNNER_TEMP/$part.status"
+          done
+          grep -q boost "$home/.claude/settings.json"
+          run "$home/bin/agentbot" boost off
+          if grep -n boost-hook "$home/.claude/settings.json"; then exit 1; fi
+          grep -q 'echo mine' "$home/.claude/settings.json"
 
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
