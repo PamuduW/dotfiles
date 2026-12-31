@@ -390,6 +390,51 @@ jobs:
             tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
             tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
 
+      # Apple's Git and Bash, a disk that ignores letter case, and temporary
+      # folders behind links.
+      - name: Agentbot's memory works on a Mac's disk
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/memory home"
+          mkdir -p "$home"
+          git config -f "$home/.gitconfig" user.name fixture
+          git config -f "$home/.gitconfig" user.email fixture@example.invalid
+          temporary="$(cd "$TMPDIR" && pwd -P)"
+          cd "$RUNNER_TEMP/home/agentbot"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          failed=0
+          refused() {
+            if run bin/agentbot memory "${@:2}" >"$RUNNER_TEMP/memory.log"; then echo "accepted: ${*:2}"; failed=1; fi
+            cat "$RUNNER_TEMP/memory.log"
+            grep -q "$1" "$RUNNER_TEMP/memory.log" || failed=1
+          }
+          run git --version
+          run bin/agentbot memory setup --new "$home/Vault" --yes || failed=1
+          run bin/agentbot memory validate || failed=1
+          refused 'temporary directory' setup --new "$temporary/vault" --yes
+          refused 'outside the vault' backup --destination "$home/VAULT/backup" --yes
+          run bin/agentbot memory backup --destination "$home/backup" --yes || failed=1
+          refused 'outside the active vault' restore --source "$home/backup" --destination "$home/vault/copy" --yes
+          run git -C "$home/Vault" status --porcelain | tee "$RUNNER_TEMP/memory.log"
+          if [ -s "$RUNNER_TEMP/memory.log" ]; then failed=1; fi
+          # In two halves at once; the first is the slowest module.
+          slow='' rest=''
+          for file in tests/test_memory*.py tests/test_boot_memory_integration.py; do
+            module="${file%.py}"
+            case "$file" in
+              *two_machines*) slow="tests.${module##*/}" ;;
+              *) rest="$rest tests.${module##*/}" ;;
+            esac
+          done
+          run TMPDIR="$temporary" .venv/bin/python -m unittest -b "$slow" >"$RUNNER_TEMP/memory-slow.log" &
+          # shellcheck disable=SC2086 # A list of module names.
+          run TMPDIR="$temporary" .venv/bin/python -m unittest -b $rest || failed=1
+          wait "$!" || failed=1
+          cat "$RUNNER_TEMP/memory-slow.log"
+          exit "$failed"
+
       # Every part Agentbot sets up, twice, over settings somebody already has.
       - name: Agentbot sets up its seven parts and keeps personal settings
         if: ${{ !cancelled() }}
