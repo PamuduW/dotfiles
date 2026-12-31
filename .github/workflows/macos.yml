@@ -686,6 +686,32 @@ jobs:
           run "$home/bin/agentbot" workspaces --remove '/home/old me/project'
           if grep -q 'old me' "$home/.config/agentbot/workspaces.json"; then exit 1; fi
 
+      # Each tool reads its own settings and names Agentbot's servers. Nobody is
+      # signed in here, so no tool is asked to do any work.
+      - name: Each agent tool lists Agentbot's servers
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/moved home"
+          ln -sf "$RUNNER_TEMP/dotfiles-home/.local/bin/agy" "$home/.local/bin/agy"
+          cd "$home"
+          run() { env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb NO_COLOR=1 "$@" </dev/null 2>&1; }
+          failed=0
+          run "$home/bin/agentbot" mcp setup --select aws_knowledge gitlab_read \
+            --targets claude codex cursor antigravity --yes || failed=1
+          for tool in claude codex cursor-agent agy; do
+            echo "== $tool $(run "$home/.local/bin/$tool" --version | tail -1)"
+            run "$home/.local/bin/$tool" mcp list >"$RUNNER_TEMP/list-$tool.log" || failed=1
+            cat "$RUNNER_TEMP/list-$tool.log"
+            for server in aws_knowledge gitlab_read; do
+              grep -q "agentbot_$server" "$RUNNER_TEMP/list-$tool.log" || { echo "missing: $server"; failed=1; }
+            done
+          done
+          # Claude also starts them, by the launcher's full path.
+          grep -q 'agentbot_aws_knowledge.*Connected' "$RUNNER_TEMP/list-claude.log" || failed=1
+          exit "$failed"
+
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
       - name: Portainer runs in Colima, where virtualization is available
