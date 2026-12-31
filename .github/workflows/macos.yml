@@ -70,6 +70,7 @@ jobs:
       - name: Install the documented prerequisites
         run: |
           brew install bash coreutils flock git grep python3
+          type -a node
           node --version
 
       # The checks from here on do not depend on each other, so one failure does
@@ -495,9 +496,13 @@ jobs:
           brew install shellcheck
           git clone -q -b development https://github.com/PamuduW/agentbot_skills "$RUNNER_TEMP/agentbot_skills"
           cd "$RUNNER_TEMP/agentbot_skills"
-          node="$(dirname "$(command -v node)")"
-          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$node"
+          type -a node || true
+          brew list --versions | grep '^node' || true
+          ls -l /opt/homebrew/bin/node /usr/local/bin/node || true
+          node="$(command -v node)"
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${node%/*}"
           bash --version | head -1
+          node --version
           failed=0
           for python in /usr/bin/python3 /opt/homebrew/bin/python3 "$home/agentbot/.venv/bin/python"; do
             echo "== $python $("$python" --version)"
@@ -511,7 +516,11 @@ jobs:
           cat "$RUNNER_TEMP/check.json"
           grep -q SC2154 "$RUNNER_TEMP/check.json" || failed=1
           echo '== Brainstorming in its default folder, below the /tmp link'
-          started="$(bash skills/brainstorming/scripts/start-server.sh --background)"
+          if ! started="$(bash skills/brainstorming/scripts/start-server.sh --background)"; then
+            echo "$started"
+            cat /tmp/brainstorm-*/state/server.log
+            exit 1
+          fi
           session="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["screen_dir"].rsplit("/", 1)[0])' "$started")"
           bash skills/brainstorming/scripts/stop-server.sh "$session" | tee "$RUNNER_TEMP/stop.json"
           grep -q stopped "$RUNNER_TEMP/stop.json" || failed=1
