@@ -406,7 +406,7 @@ jobs:
           run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
           failed=0
           refused() {
-            if run bin/agentbot memory "${@:2}" >"$RUNNER_TEMP/memory.log"; then echo "accepted: ${*:2}"; failed=1; fi
+            if run bin/agentbot memory "${@:2}" --json >"$RUNNER_TEMP/memory.log"; then echo "accepted: ${*:2}"; failed=1; fi
             cat "$RUNNER_TEMP/memory.log"
             grep -q "$1" "$RUNNER_TEMP/memory.log" || failed=1
           }
@@ -419,20 +419,22 @@ jobs:
           refused 'outside the active vault' restore --source "$home/backup" --destination "$home/vault/copy" --yes
           run git -C "$home/Vault" status --porcelain | tee "$RUNNER_TEMP/memory.log"
           if [ -s "$RUNNER_TEMP/memory.log" ]; then failed=1; fi
-          # In two halves at once; the first is the slowest module.
-          slow='' rest=''
+          # Thousands of Git processes, so in four parts at once.
+          parts=('' '' '' '') pids=() index=0
           for file in tests/test_memory*.py tests/test_boot_memory_integration.py; do
-            module="${file%.py}"
-            case "$file" in
-              *two_machines*) slow="tests.${module##*/}" ;;
-              *) rest="$rest tests.${module##*/}" ;;
-            esac
+            module="${file##*/}"
+            parts[index % 4]+=" tests.${module%.py}"
+            index=$((index + 1))
           done
-          run TMPDIR="$temporary" .venv/bin/python -m unittest -b "$slow" >"$RUNNER_TEMP/memory-slow.log" &
-          # shellcheck disable=SC2086 # A list of module names.
-          run TMPDIR="$temporary" .venv/bin/python -m unittest -b $rest || failed=1
-          wait "$!" || failed=1
-          cat "$RUNNER_TEMP/memory-slow.log"
+          for index in 0 1 2 3; do
+            # shellcheck disable=SC2086 # A list of module names.
+            run TMPDIR="$temporary" .venv/bin/python -m unittest -b ${parts[index]} >"$RUNNER_TEMP/memory-$index.log" &
+            pids+=("$!")
+          done
+          for index in 0 1 2 3; do
+            wait "${pids[index]}" || failed=1
+            cat "$RUNNER_TEMP/memory-$index.log"
+          done
           exit "$failed"
 
       # Every part Agentbot sets up, twice, over settings somebody already has.
