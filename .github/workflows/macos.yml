@@ -70,7 +70,6 @@ jobs:
       - name: Install the documented prerequisites
         run: |
           brew install bash coreutils flock git grep python3
-          type -a node
           node --version
 
       # The checks from here on do not depend on each other, so one failure does
@@ -496,11 +495,10 @@ jobs:
           brew install shellcheck
           git clone -q -b development https://github.com/PamuduW/agentbot_skills "$RUNNER_TEMP/agentbot_skills"
           cd "$RUNNER_TEMP/agentbot_skills"
-          type -a node || true
-          brew list --versions | grep '^node' || true
-          ls -l /opt/homebrew/bin/node /usr/local/bin/node || true
-          node="$(command -v node)"
-          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${node%/*}"
+          # The Node that Dotfiles installed: its step hid the runner's own.
+          nvm="$RUNNER_TEMP/dotfiles-home/.nvm"
+          node="$nvm/versions/node/$(<"$nvm/alias/default")/bin"
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$node"
           bash --version | head -1
           node --version
           failed=0
