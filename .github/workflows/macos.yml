@@ -484,6 +484,61 @@ jobs:
           if grep -n boost-hook "$home/.claude/settings.json"; then exit 1; fi
           grep -q 'echo mine' "$home/.claude/settings.json"
 
+      # The skills' own scripts, with the shell and the Python a Mac has. PATH
+      # starts with Apple's folders, so `bash` is 3.2 and has no GNU tools.
+      - name: The skills' scripts run with Apple's tools
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/home of me"
+          brew install shellcheck
+          git clone -q -b development https://github.com/PamuduW/agentbot_skills "$RUNNER_TEMP/agentbot_skills"
+          cd "$RUNNER_TEMP/agentbot_skills"
+          node="$(dirname "$(command -v node)")"
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$node"
+          bash --version | head -1
+          failed=0
+          for python in /usr/bin/python3 /opt/homebrew/bin/python3 "$home/agentbot/.venv/bin/python"; do
+            echo "== $python $("$python" --version)"
+            "$python" -B -m unittest discover -s tests || failed=1
+          done
+          echo '== Homebrew ShellCheck, found without its folder on PATH'
+          env PATH=/usr/bin:/bin /usr/bin/python3 -I skills/shell-yaml-check/scripts/check.py shell >"$RUNNER_TEMP/check.json" <<'SH' || true
+          #!/bin/sh
+          echo "$never_set"
+          SH
+          cat "$RUNNER_TEMP/check.json"
+          grep -q SC2154 "$RUNNER_TEMP/check.json" || failed=1
+          echo '== Brainstorming in its default folder, below the /tmp link'
+          started="$(bash skills/brainstorming/scripts/start-server.sh --background)"
+          session="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["screen_dir"].rsplit("/", 1)[0])' "$started")"
+          bash skills/brainstorming/scripts/stop-server.sh "$session" | tee "$RUNNER_TEMP/stop.json"
+          grep -q stopped "$RUNNER_TEMP/stop.json" || failed=1
+          if [ -e "$session" ]; then echo "left behind: $session"; failed=1; fi
+          echo '== Copying says what is missing, and a preview works'
+          copy() { echo '**bold**' | env HOME="$home" "$home/bin/agentbot" copy jira "$@" 2>&1; }
+          if copy >"$RUNNER_TEMP/copy.log"; then failed=1; fi
+          cat "$RUNNER_TEMP/copy.log"
+          grep -q 'Mac clipboard is not supported yet' "$RUNNER_TEMP/copy.log" || failed=1
+          copy --preview | grep '<strong>bold</strong>' || failed=1
+          # Other people's skills cannot be fixed here, so these only warn.
+          echo '== Every installed skill script, read by the system Bash and Python'
+          count=0
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.py) check=(/usr/bin/python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())') ;;
+              *.sh) check=(/bin/bash -n) ;;
+              *) head -1 "$file" | LC_ALL=C grep -aEq '^#!.*[/ ](ba)?sh( |$)' || continue; check=(/bin/bash -n) ;;
+            esac
+            count=$((count + 1))
+            "${check[@]}" "$file" >"$RUNNER_TEMP/read.log" 2>&1 ||
+              echo "::warning::${file#"$home/"}: $(tail -1 "$RUNNER_TEMP/read.log")"
+          done < <(find "$home/.agents/skills" -type f -print0)
+          echo "$count scripts read"
+          [ "$count" -gt 0 ] || failed=1
+          exit "$failed"
+
       # Settings brought from another machine still name its home folder.
       - name: Agentbot repairs settings from another home folder
         if: ${{ !cancelled() }}
