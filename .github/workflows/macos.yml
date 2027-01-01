@@ -754,13 +754,21 @@ jobs:
           check 'own comments stay' "$(grep -cE '// mine|// the last one' "$user/settings.json")" 2
 
           # A second profile with an extension of its own. Only a window makes one.
-          code --profile Work --new-window "$home/project"
-          for _ in $(seq 60); do
+          # `code` starts the app through `open`, which gives it the account's home.
+          app='/Applications/Visual Studio Code.app/Contents'
+          run "$app/MacOS/$(defaults read "$app/Info" CFBundleExecutable)" --profile Work --new-window "$home/project" >"$RUNNER_TEMP/window.log" &
+          for _ in $(seq 90); do
             ! grep -q '"Work"' "$user/globalStorage/storage.json" 2>/dev/null || break
             sleep 1
           done
-          code --profile Work --install-extension tamasfe.even-better-toml
+          code --profile Work --install-extension tamasfe.even-better-toml || {
+            failed=1
+            tail -20 "$RUNNER_TEMP/window.log"
+            grep -l '"Work"' "$user/globalStorage/storage.json" "$HOME/Library/Application Support/Code/User/globalStorage/storage.json" || true
+          }
           osascript -e 'quit app "Visual Studio Code"' || true
+          sleep 10
+          pkill -f "$app/" || true
           cp "$user/settings.json" "$RUNNER_TEMP/applied.json"
           cat >"$RUNNER_TEMP/editor.py" <<'PY'
           import sys
