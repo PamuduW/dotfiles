@@ -86,15 +86,18 @@ components="$("$BASH" -c '
 export DOTFILES_COMPONENTS="${components%,}"
 bare() { git -c safe.directory='*' -C "$work/web/PamuduW/$1" "${@:2}"; }
 merge_all() {
-	local repo
+	local repo tree commit
 	for repo in "${repos[@]}"; do
-		# As the runbook merges: what main has and development lacks stays.
-		if bare "$repo" merge-base --is-ancestor main development; then
-			bare "$repo" update-ref refs/heads/main development
-		elif ! bare "$repo" merge-base --is-ancestor development main; then
-			echo "$repo: main and development have diverged; rehearse after they meet" >&2
+		! bare "$repo" merge-base --is-ancestor development main || continue
+		# As the runbook merges: always a merge commit, never a fast-forward.
+		tree="$(bare "$repo" merge-tree --write-tree main development)" || {
+			echo "$repo: development does not merge into main without conflicts" >&2
 			exit 1
-		fi
+		}
+		commit="$(GIT_AUTHOR_NAME=Rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.invalid \
+			GIT_COMMITTER_NAME=Rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid \
+			bare "$repo" commit-tree "$tree" -p main -p development -m 'Rehearsed merge')"
+		bare "$repo" update-ref refs/heads/main "$commit"
 	done
 }
 wanted() { bare "$1" rev-parse main; }
