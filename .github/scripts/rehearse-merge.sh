@@ -35,6 +35,7 @@ bad() {
 check() { if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1: $2"; fi; }
 root() { if ((EUID == 0)); then "$@"; else sudo --preserve-env=GITHUB_TOKEN,DOTFILES_COMPONENTS "$@"; fi; }
 
+display=()
 if ((mac)); then
 	home="$work/fresh home"
 	mkdir "$home"
@@ -61,7 +62,7 @@ else
 	as_user() {
 		root runuser -u op -- env -u NVM_DIR -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
 			-u XDG_RUNTIME_DIR HOME="$home" USER=op LOGNAME=op PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
-			NO_COLOR=1 BOOTSTRAP_SELECTION=1 setsid --wait "$@" </dev/null 2>&1
+			NO_COLOR=1 BOOTSTRAP_SELECTION=1 "${display[@]}" setsid --wait "$@" </dev/null 2>&1
 	}
 fi
 
@@ -85,6 +86,8 @@ components="$("$BASH" -c '
 	done' _ "$work/source/dotfiles" "git_identity ${REHEARSAL_WITHOUT:-}")"
 export DOTFILES_COMPONENTS="${components%,}"
 bare() { git -c safe.directory='*' -C "$work/web/PamuduW/$1" "${@:2}"; }
+export GIT_AUTHOR_NAME=Rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.invalid
+export GIT_COMMITTER_NAME=Rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid
 merge_all() {
 	local repo tree commit
 	for repo in "${repos[@]}"; do
@@ -94,9 +97,17 @@ merge_all() {
 			echo "$repo: development does not merge into main without conflicts" >&2
 			exit 1
 		}
-		commit="$(GIT_AUTHOR_NAME=Rehearsal GIT_AUTHOR_EMAIL=rehearsal@example.invalid \
-			GIT_COMMITTER_NAME=Rehearsal GIT_COMMITTER_EMAIL=rehearsal@example.invalid \
-			bare "$repo" commit-tree "$tree" -p main -p development -m 'Rehearsed merge')"
+		commit="$(bare "$repo" commit-tree "$tree" -p main -p development -m 'Rehearsed merge')"
+		bare "$repo" update-ref refs/heads/before-merge main
+		bare "$repo" update-ref refs/heads/main "$commit"
+	done
+}
+# What `git revert -m 1` of each merge gives: the files from before it.
+revert_all() {
+	local repo commit
+	for repo in "${repos[@]}"; do
+		bare "$repo" rev-parse --quiet --verify before-merge >/dev/null || continue
+		commit="$(bare "$repo" commit-tree 'before-merge^{tree}' -p main -m 'Rehearsed revert')"
 		bare "$repo" update-ref refs/heads/main "$commit"
 	done
 }
@@ -212,6 +223,11 @@ if [[ "$mode" == fresh ]]; then
 	bootstrap 'the same again'
 	at_wanted 'the same again'
 else
+	# As on a machine in use: with an identity, and a desktop for Obsidian. An
+	# update ends well only when nothing is missing.
+	as_user git config --global user.name 'Rehearsal'
+	as_user git config --global user.email 'rehearsal@example.invalid'
+	display=(DISPLAY=:0)
 	bootstrap "today's main"
 	at_wanted "today's main"
 	merge_all
@@ -237,6 +253,10 @@ else
 	at_wanted 'after the update'
 	run 'the next update' 0 dotfiles full-update
 	at_wanted 'after the next update'
+
+	revert_all
+	run 'the update after a revert' 0 dotfiles full-update
+	at_wanted 'after the revert'
 fi
 
 run 'status' 0 dotfiles status
