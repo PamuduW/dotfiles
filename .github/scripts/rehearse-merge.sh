@@ -38,15 +38,24 @@ root() { if ((EUID == 0)); then "$@"; else sudo --preserve-env=GITHUB_TOKEN,DOTF
 if ((mac)); then
 	home="$work/fresh home"
 	mkdir "$home"
+	shell=(/opt/homebrew/bin/bash -lic)
 	# What a new window starts with: no Homebrew and no GNU tools on PATH.
 	as_user() {
 		env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin \
 			HOME="$home" NO_COLOR=1 BOOTSTRAP_SELECTION=1 "$@" </dev/null 2>&1
 	}
 else
-	root useradd -m -s /bin/bash op
+	# GitHub's image puts its own tools in new homes and on PATH. Start clean.
+	mkdir "$work/skel"
+	cp /etc/skel/.bashrc /etc/skel/.profile "$work/skel"
+	root useradd -m -k "$work/skel" -s /bin/bash op
+	for tool in gh node npm npx; do
+		while found="$(type -P "$tool")"; do root rm -f "$found"; done
+	done
 	echo 'op ALL=(ALL) NOPASSWD:ALL' | root tee /etc/sudoers.d/op >/dev/null
 	home=/home/op
+	# Not a login shell: Debian's ~/.profile adds ~/.local/bin a second time.
+	shell=(/bin/bash -ic)
 	# A session of its own, so that nothing finds a terminal to ask.
 	as_user() {
 		root runuser -u op -- env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
@@ -162,8 +171,12 @@ at_wanted() {
 		check "$1: $repo is clean" "$(git -c safe.directory='*' -C "$home/$repo" status --porcelain)" ''
 	done
 }
+# A command as a person types it, in a new window.
+# shellcheck disable=SC2016  # Evaluated in the new shell.
 # shellcheck disable=SC2329  # Called through run.
-dotfiles() { as_user /bin/bash "$home/dotfiles/bin/bin/dotfiles" "$@"; }
+typed() { as_user "${shell[@]}" '"$@"' _ "$@"; }
+# shellcheck disable=SC2329  # Called through run.
+dotfiles() { typed dotfiles "$@"; }
 # run LABEL EXPECTED-STATUS COMMAND...
 run() {
 	local label="$1" expected="$2" rc=0
@@ -180,7 +193,7 @@ run() {
 bootstrap() {
 	bare dotfiles show main:bootstrap.sh >"$work/bootstrap.sh"
 	chmod 755 "$work/bootstrap.sh"
-	run "$1" 0 as_user /bin/bash "$work/bootstrap.sh"
+	run "$1" 0 typed bash "$work/bootstrap.sh"
 	for phase in 'dotfiles install' 'dotfiles update' 'agentbot install' 'agentbot update'; do
 		if grep -Eq "^[[:space:]]+[0-9]+m [0-9]+s[[:space:]]+$phase$" "$work/last.log"; then ok "$1: $phase"; else bad "$1: $phase"; fi
 	done
@@ -224,12 +237,8 @@ fi
 
 run 'status' 0 dotfiles status
 if grep -Eq '(^|[^0-9])0 need attention' "$work/last.log"; then ok 'nothing needs attention'; else bad 'status'; fi
-run 'Agentbot doctor' 0 as_user /bin/bash "$home/agentbot/bin/agentbot" doctor
-shell=/bin/bash
-if ((mac)); then shell=/opt/homebrew/bin/bash; fi
-login=-ic # Debian's own ~/.profile adds ~/.local/bin a second time.
-if ((mac)); then login=-lic; fi
+run 'Agentbot doctor' 0 typed agentbot doctor
 # shellcheck disable=SC2016  # Evaluated in the new shell.
-repeated="$(as_user "$shell" "$login" 'printf "%s\n" "$PATH" | tr : "\n" | sort | uniq -d' | grep '^/' || true)"
+repeated="$(as_user "${shell[@]}" 'printf "%s\n" "$PATH" | tr : "\n" | sort | uniq -d' | grep '^/' || true)"
 check 'no folder is twice on PATH' "$repeated" ''
 exit "$failed"
