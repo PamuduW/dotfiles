@@ -735,7 +735,7 @@ jobs:
         run: |
           set -o pipefail
           brew install --cask visual-studio-code
-          agentbot="$RUNNER_TEMP/home of me/agentbot"
+          agentbot="$RUNNER_TEMP/moved home/agentbot"
           home="$RUNNER_TEMP/editor home"
           user="$home/Library/Application Support/Code/User"
           mkdir -p "$user" "$home/project"
@@ -831,7 +831,7 @@ jobs:
           check browser "$(grep -c 'GET /hello.html' "$RUNNER_TEMP/page.log" | sed 's/^[1-9][0-9]*$/asked/')" asked
 
           # The name VS Code's settings use is the name macOS knows the fonts by.
-          family="$(sed -n 's/.*"editor.fontFamily": *"[^A-Za-z]*\([A-Za-z ]*\).*/\1/p' "$RUNNER_TEMP/home of me/agentbot/vscode/settings.universal.json")"
+          family="$(sed -n 's/.*"editor.fontFamily": *"[^A-Za-z]*\([A-Za-z ]*\).*/\1/p' "$RUNNER_TEMP/moved home/agentbot/vscode/settings.universal.json")"
           count="$(osascript -l JavaScript -e 'function run(a) { ObjC.import("AppKit"); const f = $.NSFontManager.sharedFontManager.availableMembersOfFontFamily(a[0]); return f.isNil() ? 0 : f.count }' "$family")"
           check "the font '$family'" "$([ "$count" -gt 0 ] && echo found)" found
 
