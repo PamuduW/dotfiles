@@ -27,7 +27,7 @@ jobs:
         include:
           - { mode: upgrade, system: ubuntu-24.04, runner: ubuntu-24.04 }
           - { mode: fresh, system: ubuntu-24.04, runner: ubuntu-24.04 }
-          - { mode: fresh, system: debian-13, runner: ubuntu-24.04, image: 'debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c', without: 'docker portainer' }
+          - { mode: fresh, system: debian-13, runner: ubuntu-24.04, image: 'debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c', without: 'docker portainer lazydocker' }
           - { mode: fresh, system: macos-26, runner: macos-26, without: portainer }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90

@@ -57,8 +57,9 @@ else
 	# Not a login shell: Debian's ~/.profile adds ~/.local/bin a second time.
 	shell=(/bin/bash -ic)
 	# A session of its own, so that nothing finds a terminal to ask.
+	# GitHub's image sets NVM_DIR for everybody, to the text $HOME/.nvm.
 	as_user() {
-		root runuser -u op -- env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
+		root runuser -u op -- env -u NVM_DIR -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_STATE_HOME -u XDG_CACHE_HOME \
 			-u XDG_RUNTIME_DIR HOME="$home" USER=op LOGNAME=op PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
 			NO_COLOR=1 BOOTSTRAP_SELECTION=1 setsid --wait "$@" </dev/null 2>&1
 	}
