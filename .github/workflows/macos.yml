@@ -726,6 +726,130 @@ jobs:
           grep -q 'agentbot_aws_knowledge.*Connected' "$RUNNER_TEMP/list-claude.log" || failed=1
           exit "$failed"
 
+      # The real editor, with the whole list Agentbot ships for a Mac.
+      - name: Agentbot sets up VS Code and leaves other profiles alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          brew install --cask visual-studio-code
+          agentbot="$RUNNER_TEMP/home of me/agentbot"
+          home="$RUNNER_TEMP/editor home"
+          user="$home/Library/Application Support/Code/User"
+          mkdir -p "$user" "$home/project"
+          printf '{\n  // mine\n  "editor.rulers": [99] // the last one\n}\n' >"$user/settings.json"
+          cp "$user/settings.json" "$RUNNER_TEMP/own-settings.json"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          code() { run '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code' "$@"; }
+          failed=0
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          # The app is here and was never opened.
+          run "$agentbot/bin/agentbot" vscode status | tee "$RUNNER_TEMP/editor-0.log"
+          check 'a preview writes nothing' "$(find "$home" -type f | wc -l | tr -d ' ')" 1
+          check 'extensions are missing' "$(grep -c 'to install' "$RUNNER_TEMP/editor-0.log")" 1
+          run "$agentbot/bin/agentbot" vscode apply | tee "$RUNNER_TEMP/editor-1.log" || failed=1
+          check 'the copy of the settings' "$(cksum <"$user/settings.json.agentbot-backup")" "$(cksum <"$RUNNER_TEMP/own-settings.json")"
+          check 'own comments stay' "$(grep -cE '// mine|// the last one' "$user/settings.json")" 2
+
+          # A second profile with an extension of its own. Only a window makes one.
+          code --profile Work --new-window "$home/project"
+          for _ in $(seq 60); do
+            ! grep -q '"Work"' "$user/globalStorage/storage.json" 2>/dev/null || break
+            sleep 1
+          done
+          code --profile Work --install-extension tamasfe.even-better-toml
+          osascript -e 'quit app "Visual Studio Code"' || true
+          cp "$user/settings.json" "$RUNNER_TEMP/applied.json"
+          cat >"$RUNNER_TEMP/editor.py" <<'PY'
+          import sys
+          from pathlib import Path
+          home, root = map(Path, sys.argv[1:])
+          sys.path.insert(0, str(root))
+          from src import vscode
+          host = vscode.resolve_hosts(home)["mac"]
+          print("\n".join(vscode.installed_extensions(host)))
+          settings = vscode.read_settings(host.settings_path)[0]
+          assert settings["editor.rulers"] == [99], settings
+          PY
+          run "$agentbot/.venv/bin/python" "$RUNNER_TEMP/editor.py" "$home" "$agentbot" | sort >"$RUNNER_TEMP/seen.txt"
+          code --list-extensions | grep -E '^[^ ]+\.[^ ]+$' | tr '[:upper:]' '[:lower:]' | sort >"$RUNNER_TEMP/listed.txt"
+          wc -l "$RUNNER_TEMP/listed.txt"
+          diff "$RUNNER_TEMP/listed.txt" "$RUNNER_TEMP/seen.txt" || failed=1
+          check 'the other profile has its own' "$(code --profile Work --list-extensions | grep -c even-better-toml)" 1
+          check 'on the same disk folder' "$(find "$home/.vscode/extensions" -maxdepth 1 -name 'tamasfe.even-better-toml-*' | wc -l | tr -d ' ')" 1
+          check 'and not in this one' "$(grep -c even-better-toml "$RUNNER_TEMP/seen.txt")" 0
+          find "$user/profiles" -type f -exec cksum {} + | sort >"$RUNNER_TEMP/profiles-1.txt"
+          check 'the other profile is on disk' "$([ -s "$RUNNER_TEMP/profiles-1.txt" ] && echo yes)" yes
+          run "$agentbot/bin/agentbot" vscode apply | tee "$RUNNER_TEMP/editor-2.log" || failed=1
+          check 'a second run installs nothing' "$(grep -c 'nothing to install' "$RUNNER_TEMP/editor-2.log")" 1
+          check 'a second run keeps the settings' "$(cksum <"$user/settings.json")" "$(cksum <"$RUNNER_TEMP/applied.json")"
+          find "$user/profiles" -type f -exec cksum {} + | sort | diff "$RUNNER_TEMP/profiles-1.txt" - || failed=1
+          exit "$failed"
+
+      # A throwaway Keychain and made-up accounts, and a vault of one note.
+      - name: Saved logins, the browser, the editor font and Obsidian
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/desktop home"
+          mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
+          failed=0
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          run() { env -i HOME="$home" PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin GIT_TERMINAL_PROMPT=0 gtimeout 60 "$@" </dev/null 2>&1; }
+          ask() { printf 'protocol=https\nhost=%s\n\n' "$1" >"$RUNNER_TEMP/ask"; run /bin/bash -c 'git credential fill <"$1"' - "$RUNNER_TEMP/ask" | grep -E '^username=|prompts disabled' || true; }
+          run git config --system --get-all credential.helper
+          run security create-keychain -p fixture fixture.keychain-db
+          run security list-keychains -d user -s fixture.keychain-db
+          run security default-keychain -d user -s fixture.keychain-db
+          run security unlock-keychain -p fixture fixture.keychain-db
+          run security set-keychain-settings fixture.keychain-db
+          printf 'protocol=https\nhost=saved.invalid\nusername=keychain\npassword=made-up\n\n' >"$RUNNER_TEMP/approve"
+          run /bin/bash -c 'git credential approve <"$1"' - "$RUNNER_TEMP/approve"
+          check 'the Keychain answers' "$(ask saved.invalid)" username=keychain
+          check 'nothing saved ends the command' "$(ask other.invalid | grep -c 'prompts disabled')" 1
+          # shellcheck disable=SC2016  # Expanded by the helper itself.
+          printf '#!/bin/sh\ncat >/dev/null\n[ "$1" != get ] || printf "username=own\\npassword=made-up\\n"\n' >"$RUNNER_TEMP/own-helper"
+          chmod +x "$RUNNER_TEMP/own-helper"
+          run git config --global credential.helper "$RUNNER_TEMP/own-helper"
+          check 'then a helper of your own' "$(ask other.invalid)" username=own
+          check 'after the Keychain' "$(ask saved.invalid)" username=keychain
+          run git config --global --replace-all credential.helper ''
+          run git config --global --add credential.helper "$RUNNER_TEMP/own-helper"
+          check 'an empty entry leaves the Keychain out' "$(ask saved.invalid)" username=own
+
+          # The default browser really asks for the page.
+          mkdir "$RUNNER_TEMP/page" && echo '<title>Fixture</title>' >"$RUNNER_TEMP/page/hello.html"
+          python3 -m http.server 8377 --bind 127.0.0.1 --directory "$RUNNER_TEMP/page" >"$RUNNER_TEMP/page.log" 2>&1 &
+          server=$!
+          sleep 2
+          open http://127.0.0.1:8377/hello.html
+          for _ in $(seq 60); do ! grep -q 'GET /hello.html' "$RUNNER_TEMP/page.log" || break; sleep 1; done
+          kill "$server"
+          check browser "$(grep -c 'GET /hello.html' "$RUNNER_TEMP/page.log" | sed 's/^[1-9][0-9]*$/asked/')" asked
+
+          # The name VS Code's settings use is the name macOS knows the fonts by.
+          family="$(sed -n 's/.*"editor.fontFamily": *"[^A-Za-z]*\([A-Za-z ]*\).*/\1/p' "$RUNNER_TEMP/home of me/agentbot/vscode/settings.universal.json")"
+          count="$(osascript -l JavaScript -e 'function run(a) { ObjC.import("AppKit"); const f = $.NSFontManager.sharedFontManager.availableMembersOfFontFamily(a[0]); return f.isNil() ? 0 : f.count }' "$family")"
+          check "the font '$family'" "$([ "$count" -gt 0 ] && echo found)" found
+
+          # Obsidian writes its own folder into a vault it has opened.
+          vault="$home/Test Vault"
+          mkdir -p "$vault" "$home/obsidian"
+          echo '# A note' >"$vault/Note.md"
+          jq -n --arg path "$vault" '{vaults: {"0123456789abcdef": {path: $path, ts: 1, open: true}}}' >"$home/obsidian/obsidian.json"
+          env HOME="$home" /Applications/Obsidian.app/Contents/MacOS/Obsidian --user-data-dir="$home/obsidian" >"$RUNNER_TEMP/obsidian.log" 2>&1 &
+          obsidian=$!
+          for _ in $(seq 60); do [ ! -d "$vault/.obsidian" ] || break; sleep 1; done
+          check 'Obsidian opens the vault' "$([ -d "$vault/.obsidian" ] && echo yes)" yes
+          check 'Obsidian is still running' "$(kill -0 "$obsidian" 2>/dev/null && echo yes)" yes
+          check 'the note is as it was' "$(cat "$vault/Note.md")" '# A note'
+          kill "$obsidian" || true
+          tail -5 "$RUNNER_TEMP/obsidian.log"
+          exit "$failed"
+
       # Colima needs hardware virtualization. GitHub's arm64 runners report none
       # (kern.hv_support 0), so there this only says that it was skipped.
       - name: Portainer runs in Colima, where virtualization is available

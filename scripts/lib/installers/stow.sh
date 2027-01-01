@@ -122,7 +122,11 @@ configure_git_settings() {
 	configure_git_submodule_defaults || return 1
 	configure_git_global_ignores || return 1
 	if gcm_path="$(find_windows_git_credential_manager)"; then
-		git config --global credential.helper "$gcm_path" || return 1
+		# Git hands this value to a shell, so the space in "Program Files" is
+		# escaped. Only an earlier Windows GCM entry is replaced: a helper of the
+		# operator's own stays, and is asked first.
+		git config --global --replace-all credential.helper "$(printf '%q' "$gcm_path")" \
+			'git-credential-manager(-core)?(\.exe)?$' || return 1
 		log_ok "Git credential helper: $gcm_path"
 	else
 		log_skip "No Windows Git Credential Manager; any credential helper you already use is kept"

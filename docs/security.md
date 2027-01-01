@@ -94,7 +94,10 @@ left alone. Forced termination such as SIGKILL cannot run cleanup.
 
 Docker daemon JSON is merged rather than overwritten. Conflicting logging
 settings stop configuration and prevent a restart. Existing Git credential
-helpers are preserved when Windows GCM cannot be found.
+helpers are preserved. When Windows GCM is found it is added after them, and
+replaces only an earlier Windows GCM entry. On a Mac, Homebrew Git asks the
+Keychain first and then a helper of your own. An empty `credential.helper` entry
+before yours leaves the Keychain out.
 
 ## Ownership boundary
 
