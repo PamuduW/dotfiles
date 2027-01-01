@@ -50,13 +50,21 @@ upgrade_cursor_cli() {
 		upgrade_result_set skipped
 		return 0
 	fi
+	if cursor_cli_is_grok; then
+		log_skip "Cursor CLI moved to Grok Build, which updates itself"
+		upgrade_result_set skipped
+		return 0
+	fi
 	# Discarded rather than quieted: this failure is one the step handles, and
 	# _run_quiet_command prints the whole captured output when a command fails.
 	# An "unauthenticated" error block above a step that went on to reinstall
 	# successfully reads as a broken run. The warning below carries the status,
 	# and a fallback that also fails prints its own output.
 	before="$(cursor_installed_version)"
-	"$executable" update >/dev/null 2>&1 || update_rc=$?
+	# The channel keeps the Cursor CLI, also in later sessions; without it Cursor
+	# may move an account to Grok Build by itself. Moving stays possible with
+	# `cursor-agent update --channel grok`.
+	"$executable" update --channel cursor >/dev/null 2>&1 || update_rc=$?
 	if [[ $update_rc -eq 0 ]]; then
 		_upgrade_report_version_change 'Cursor CLI' "$before" "$(cursor_installed_version)"
 		return 0

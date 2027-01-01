@@ -164,6 +164,10 @@ install_go_via_asdf() {
 }
 
 install_cursor_cli() {
+	if cursor_cli_is_grok; then
+		log_skip "Cursor CLI moved to Grok Build; its agent command is kept"
+		return 0
+	fi
 	# `agent` and `cursor-agent` are what Cursor's installer creates; `cursor`
 	# is the editor launcher, and under WSL that name resolves to the Windows
 	# one, which made this skip on every fresh machine.

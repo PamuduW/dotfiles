@@ -42,6 +42,11 @@ The shell files apply in Homebrew's Bash; see
 Mac clipboard and Finder. The offline labs run in a container there, after
 `cloud-lab --setup`; see the [README](../README.md#offline-practice).
 
+Cursor's CLI is becoming Grok Build. `dotfiles update` keeps the Cursor CLI and
+records that choice, so Cursor does not move the machine by itself. To move, run
+`cursor-agent update --channel grok` once Cursor offers it to your account.
+Dotfiles then leaves `agent` alone, and Grok Build updates itself.
+
 Setup selects all components except Git identity, including Playwright CLI
 and the Terraform MCP server. The same default applies to unattended setup.
 An explicit `DOTFILES_COMPONENTS` list replaces the defaults and the
