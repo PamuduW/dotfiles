@@ -487,6 +487,8 @@ comp_define git_credential \
 comp_registry_finalize
 # An unknown system gets nothing rather than a guess.
 COMP_PLATFORM="$(platform_environment 2>/dev/null || true)"
+# The shared Python probes read it too.
+export COMP_PLATFORM
 comp_registry_select_platform "$COMP_PLATFORM"
 
 # Homebrew installs the system packages here, instead of APT.

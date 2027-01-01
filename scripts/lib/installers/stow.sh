@@ -145,6 +145,15 @@ DOTFILES_BACKUP_DIR=''
 _dotfiles_managed_targets() {
 	printf '%s\n' bash/.bashrc bash/.bash_aliases readline/.inputrc \
 		bin/bin/ex bin/bin/clip bin/bin/ai-brief bin/bin/cloud-lab bin/bin/codex-rc bin/bin/git bin/bin/dotfiles
+	# It drives Windows, so only WSL gets it.
+	[[ "${COMP_PLATFORM:-}" != wsl ]] || printf 'bin/bin/keep-awake\n'
+}
+
+# stow_packages [stow option...]
+stow_packages() {
+	local -a skip=()
+	[[ "${COMP_PLATFORM:-}" == wsl ]] || skip=(--ignore='keep-awake')
+	stow "$@" "${skip[@]}" --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline
 }
 
 backup_existing_dotfiles() {
@@ -239,7 +248,7 @@ stow_dotfiles() (
 		[[ -e "$target" || -L "$target" ]] || vacant+=("$source")
 	done < <(_dotfiles_managed_targets)
 	log_step "Apply stow packages: bash, bin, readline"
-	stow --no-folding --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline || return $?
+	stow_packages --no-folding || return $?
 	if [[ -L "$HOME/bin/claude-rc" ]]; then
 		obsolete="$(readlink -- "$HOME/bin/claude-rc")" || return 1
 	fi

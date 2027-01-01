@@ -1120,8 +1120,10 @@ _comp_classify_stow_targets() {
 
 _comp_probe_dotfiles() {
 	local repo_dir="${DOTFILES_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)}"
-	local target expected missing=0
+	local target expected missing=0 wsl_only=''
+	[[ "${COMP_PLATFORM:-}" != wsl ]] || wsl_only="$HOME/bin/keep-awake|$repo_dir/bin/bin/keep-awake"
 	while IFS='|' read -r target expected; do
+		[[ -n "$target" ]] || continue
 		if [[ ! -L "$target" || "$(readlink -f "$target" 2>/dev/null || true)" != "$expected" ]]; then
 			missing=$((missing + 1))
 		fi
@@ -1136,6 +1138,7 @@ $HOME/bin/cloud-lab|$repo_dir/bin/bin/cloud-lab
 $HOME/bin/codex-rc|$repo_dir/bin/bin/codex-rc
 $HOME/bin/git|$repo_dir/bin/bin/git
 $HOME/bin/dotfiles|$repo_dir/bin/bin/dotfiles
+$wsl_only
 EOF
 	comp_classify stow_targets "$missing"
 }

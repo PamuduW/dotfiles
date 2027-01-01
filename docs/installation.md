@@ -234,6 +234,7 @@ Stow manages these targets:
 ~/.bash_aliases
 ~/.inputrc
 ~/bin/{dotfiles,git,ex,clip,ai-brief,cloud-lab,codex-rc}
+~/bin/keep-awake    (WSL only)
 ```
 
 ## After installation

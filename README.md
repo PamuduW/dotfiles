@@ -660,6 +660,23 @@ does not ship a separate lifecycle helper for it.
 Treat Codex pairing values as terminal-only secrets. Do not redirect, log,
 save, commit, screenshot, or paste them into chat.
 
+### Keep a Windows laptop awake
+
+On WSL, `keep-awake` stops Windows from sleeping, turning the display off or
+starting the screen saver until you press Ctrl+C. It needs Windows programs to
+be available in WSL. Linux and macOS do not get the command.
+
+```bash
+keep-awake       # nudge every 60 seconds
+keep-awake 30
+```
+
+It asks Windows to stay awake and presses F15, a key almost nothing uses, to
+reset the idle timer. Windows returns to normal when it stops.
+
+On a work laptop, the screen saver may be your company's idle lock. Check that
+its policy allows this, and lock the screen yourself with Win+L when you leave.
+
 ### Add an existing nested repository as a submodule
 
 ```bash

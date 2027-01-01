@@ -314,7 +314,7 @@ cmd_restow() {
 	fi
 	_dotfiles_source_module "${DOTFILES_DIR}/scripts/lib/installers/stow.sh" || exit 1
 	remove_obsolete_claude_rc_link
-	stow --dir "$DOTFILES_DIR" --target "$HOME" --restow bash bin readline
+	stow_packages --restow
 	_msg "Dotfiles restowed."
 }
 

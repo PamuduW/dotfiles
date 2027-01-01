@@ -124,6 +124,16 @@ test_stow_states() {
 			"$(HOME="$home" DOTFILES_DIR="$repo" _comp_probe_dotfiles)" \
 			"$(HOME="$home" py_probe dotfiles "$repo")"
 	done
+
+	# Linked everywhere but for keep-awake, which only WSL is asked for.
+	: >"$repo/bin/bin/keep-awake"
+	home="$work/stow-all"
+	compare 'stow without keep-awake on WSL' \
+		"$(HOME="$home" DOTFILES_DIR="$repo" COMP_PLATFORM=wsl _comp_probe_dotfiles)" \
+		"$(HOME="$home" COMP_PLATFORM=wsl py_probe dotfiles "$repo")"
+	compare 'stow without keep-awake on Linux' \
+		"$(HOME="$home" DOTFILES_DIR="$repo" COMP_PLATFORM=linux _comp_probe_dotfiles)" \
+		"$(HOME="$home" COMP_PLATFORM=linux py_probe dotfiles "$repo")"
 	((failures == before))
 }
 
