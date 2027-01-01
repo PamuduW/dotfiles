@@ -86,14 +86,18 @@ Codex pairing values are terminal-only secrets.
 Most tool installers run as the user. Apt, PowerShell repository setup, Docker,
 Docker-group membership, `/etc/wsl.conf`, and selected system destinations use
 `sudo`. Docker commands first try the user's current access and fall back to
-`sudo docker` when required. When the run primes a new sudo authentication,
+`sudo docker` when required, except on a Mac, where Docker belongs to the user
+and nothing uses `sudo`. When the run primes a new sudo authentication,
 its owning process invalidates that ticket on exit, including failure and
 handled HUP, INT and TERM signals. Authentication available before the run is
 left alone. Forced termination such as SIGKILL cannot run cleanup.
 
 Docker daemon JSON is merged rather than overwritten. Conflicting logging
 settings stop configuration and prevent a restart. Existing Git credential
-helpers are preserved when Windows GCM cannot be found.
+helpers are preserved. When Windows GCM is found it is added after them, and
+replaces only an earlier Windows GCM entry. On a Mac, Homebrew Git asks the
+Keychain first and then a helper of your own. An empty `credential.helper` entry
+before yours leaves the Keychain out.
 
 ## Ownership boundary
 

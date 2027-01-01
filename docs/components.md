@@ -17,6 +17,36 @@ logic, Command lib, Package lib, and user documentation.
 | Agent CLIs | `cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `playwright_cli`, `terraform_mcp` |
 | Desktop and shell | `ubuntu_sans_mono_fonts`, `obsidian`, `dotfiles`, `wsl_conf` |
 
+Each record also names the platforms its installer, probe and update work on:
+`wsl`, `linux` and `macos`. Left out, it means `wsl linux`, so a component
+reaches a Mac only when it is declared there. The registry is reduced to the
+current platform once, when it loads, and a component whose dependency is
+unavailable goes with it. Menus, plans, probes, installs and updates walk what is
+left, so none of them decides availability for itself. `wsl_conf` is WSL only.
+
+On a Mac these are available: `git_identity`, `system_packages`, `boost_cli`,
+`lazygit`, `kubeconform`, `tflint`, `zizmor`, `vale`, `yt_dlp`, `trivy`,
+`infracost`, `python`, `nodejs`, `chrome_headless`, the four npm tools,
+`cursor_cli`, `codex_cli`, `claude_cli`, `antigravity_cli`, `graphify_cli`,
+`go`, `direnv`, `terraform_mcp`, `docker`, `portainer`, `lazydocker`,
+`powershell`, `ubuntu_sans_mono_fonts`, `obsidian`,
+`git_credential` and `dotfiles`. The GitHub CLI
+comes with `system_packages` there. `python` installs pipx from Homebrew and the
+common libraries into your own library folder. A login Bash that an agent or
+editor starts without a terminal stops before nvm loads, so there `.bashrc`
+puts Node on `PATH` itself: the nvm version already on it, or the exact default
+Dotfiles pins. A default such as `lts/*` is left to nvm. Go from asdf is on
+`PATH` there too; direnv's hook runs only in interactive shells.
+The shell files apply in Homebrew's Bash; see
+[macOS installation](installation.md#macos). `clip` and `ex` use the
+Mac clipboard and Finder. The offline labs run in a container there, after
+`cloud-lab --setup`; see the [README](../README.md#offline-practice).
+
+Cursor's CLI is becoming Grok Build. `dotfiles update` keeps the Cursor CLI and
+records that choice, so Cursor does not move the machine by itself. To move, run
+`cursor-agent update --channel grok` once Cursor offers it to your account.
+Dotfiles then leaves `agent` alone, and Grok Build updates itself.
+
 Setup selects all components except Git identity, including Playwright CLI
 and the Terraform MCP server. The same default applies to unattended setup.
 An explicit `DOTFILES_COMPONENTS` list replaces the defaults and the
@@ -73,7 +103,9 @@ headless shell (`scripts/lib/installers/chrome_headless.sh`), the browser the
 Archify skill drives for its browser gate. The whole build unpacks to
 `~/.local/share/chrome-headless-shell`, `~/.local/bin/chrome-headless-shell`
 links to it, and the stamp is `~/.local/share/dotfiles/chrome_headless.version`;
-ownership needs both the link into that directory and the stamp. The stowed
+ownership needs both the link into that directory and the stamp. On a Mac the
+link goes to a small launcher there, because the browser does not find its data
+files when it is started through a link. The stowed
 `.bashrc` exports `ARCHIFY_CHROME` when the link exists, and
 `ARCHIFY_UPDATE_CHECK_DISABLED=1` so Archify does not check GitHub on every
 render. Agentbot installs the skill itself.
@@ -182,7 +214,8 @@ succeeds with empty version output keeps the installed-label fallback.
 
 ## Package ownership
 
-`packages/packages.txt` is the canonical apt catalog. Tag groups separate core,
+`packages/packages.txt` is the canonical apt catalog, and
+`packages/packages-macos.txt` its Homebrew counterpart. Tag groups separate core,
 CLI, system, and Python packages. `packages/README.md` explains package policy.
 Do not add project-specific libraries to the default global catalog merely
 because one repository needs them.
@@ -200,6 +233,8 @@ A selection is closed over its dependencies, the same way the menu closes it:
 naming `portainer` enables `docker` too, and each addition is reported on
 standard error. Listing a dependency yourself is fine and changes nothing.
 Unknown keys are warned about and are not silently converted into components.
+A key this system does not support is named with the reason, the rest are
+installed, and the run ends as needing attention.
 
 ## Install versus update
 
@@ -219,4 +254,31 @@ IDs. It creates fresh containers stopped. It replaces an outdated container
 only when its data volume, Docker socket, ports, and restart policy match the
 Dotfiles-managed layout. The replacement reuses `portainer_data` and remains
 stopped. A custom layout is preserved and reported for manual review.
+
+## Fonts, PowerShell and Obsidian on a Mac
+
+The fonts go to `~/Library/Fonts/ubuntu-sans-mono`; other fonts are not touched.
+PowerShell is Homebrew's formula, which brings the .NET runtime, and `dotfiles
+update` upgrades it with the other listed packages. A `pwsh` from elsewhere is
+kept.
+
+Obsidian is Homebrew's cask. An `Obsidian.app` already in `/Applications` or
+`~/Applications` is kept. Obsidian updates itself, so `dotfiles update` leaves it
+alone. Its own updates do not renew the Electron shell around it; for that,
+close Obsidian and run `brew upgrade --cask --greedy obsidian`.
+
+## Docker on a Mac
+
+A Docker that is already there is used and left as it is: Docker Desktop,
+OrbStack, Rancher Desktop, Podman Desktop, another `docker` command, a remote
+context, or `DOCKER_HOST`. Otherwise Homebrew installs Colima, the Docker
+command, and the Compose and Buildx plugins, which are linked in
+`~/.docker/cli-plugins`.
+
+Nothing starts by itself, now or at login. Start Docker with `colima start` and
+stop it with `colima stop`; the virtual machine uses 2 processors and 2 GB of
+memory unless you choose otherwise. Selecting Portainer makes the first start,
+because it needs one, and leaves Docker running. Once stopped, Docker stays
+stopped: status says it could not check Portainer, and an install or full update
+skips it. The logging limits set on Linux are not applied to Colima.
 

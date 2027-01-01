@@ -33,10 +33,20 @@ alias duh='du -sh *'
 # ------------------------------------
 # Quick system info
 # ------------------------------------
-alias ports='ss -tulpen'      # show listening/tcp/udp with details
-alias mem='free -h'           # memory usage human-readable
+if [[ "$OSTYPE" == darwin* ]]; then
+	alias ports='lsof -nP -iTCP -sTCP:LISTEN' # show listening TCP ports
+	alias mem='memory_pressure -Q'            # free memory percentage
+	alias ipinfo='ifconfig'                   # IP configuration
+else
+	alias ports='ss -tulpen' # show listening/tcp/udp with details
+	alias mem='free -h'      # memory usage human-readable
+	alias ipinfo='ip a'      # IP configuration
+	alias aptup='sudo apt update && sudo apt upgrade -y'
+	alias aptclean='sudo apt autoremove -y && sudo apt autoclean'
+	# Remove Windows metadata stream sidecar files.
+	alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete'
+fi
 alias cpu='top'               # CPU usage (interactive)
-alias ipinfo='ip a'           # IP configuration
 alias myip='curl ifconfig.me' # external IP
 
 # ------------------------------------
@@ -83,12 +93,18 @@ dpot() {
 		return 2
 		;;
 	esac
-	run_docker start portainer || return $?
+	run_docker start portainer || {
+		local rc=$?
+		! _docker_on_mac || docker version >/dev/null 2>&1 ||
+			printf 'Docker is not running. To start it: %s\n' "$(docker_mac_start_hint)" >&2
+		return "$rc"
+	}
 	local started_at logs token attempt
 	if started_at="$(run_docker inspect --format '{{.State.StartedAt}}' portainer 2>/dev/null)" && [[ -n "$started_at" ]]; then
 		for ((attempt = 0; attempt < 10; attempt++)); do
 			# Docker sends container stderr logs to stderr too; run_docker hides it.
 			if ! logs="$(docker logs --since "$started_at" --tail 200 portainer 2>&1)"; then
+				! _docker_on_mac || break
 				logs="$(sudo docker logs --since "$started_at" --tail 200 portainer 2>&1)" || break
 			fi
 			token="$(sed -nE 's/^[[:space:]]*setup_token=([^[:space:]]+)[[:space:]]*$/\1/p' <<<"$logs" | tail -n 1)"
@@ -133,12 +149,6 @@ shfmt_format() {
 alias shfmt-format='shfmt_format'
 
 # ------------------------------------
-# System maintenance
-# ------------------------------------
-alias aptup='sudo apt update && sudo apt upgrade -y'
-alias aptclean='sudo apt autoremove -y && sudo apt autoclean'
-
-# ------------------------------------
 # System/CLI updates — see also: dotfiles update | dotfiles fu
 # ------------------------------------
 alias update-cursor='agent update'
@@ -169,7 +179,7 @@ alert() {
 }
 
 lab-shell() {
-	if [[ ! -x /usr/bin/bwrap ]]; then
+	if [[ "$OSTYPE" != darwin* && ! -x /usr/bin/bwrap ]]; then
 		printf 'lab-shell requires /usr/bin/bwrap. No command ran.\n' >&2
 		return 127
 	fi
@@ -180,6 +190,10 @@ lab-shell() {
 		fi
 		# Give interactive Bash job control in its own terminal session.
 		set -- /usr/bin/script -qec 'PS1="[offline lab] \w > " exec /bin/bash --noprofile --norc -i' /dev/null
+	fi
+	if [[ "$OSTYPE" == darwin* ]]; then
+		/bin/bash "$DOTFILES_DIR/scripts/lab_container.sh" run "$@"
+		return
 	fi
 	# Close host files and sockets before entering the new namespaces.
 	/usr/bin/env -i PATH=/usr/bin:/bin HOME=/lab SHELL=/bin/bash LANG=C.UTF-8 \
@@ -227,8 +241,6 @@ task-shell() {
 		tmux attach-session -t "$target"
 	fi
 }
-
-alias cleanzone='find . -type f \( -name "*Zone.Identifier*" -o -name "*:Zone.Identifier*" -o -name "*sec.endpointdlp*" -o -name "*:sec.endpointdlp*" \) -print -delete' # remove Windows metadata stream sidecar files
 
 # ------------------------------------
 # Safety wrappers

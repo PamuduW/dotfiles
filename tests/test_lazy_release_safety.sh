@@ -21,7 +21,7 @@ lazy_fixture() {
 	log_skip() { :; }
 	github_latest_release_version() { echo 2.0.0; }
 	_github_latest_version() { echo 2.0.0; }
-	_linux_github_arch_suffix() { echo x86_64; }
+	_github_arch_suffix() { echo x86_64; }
 	printf '#!/bin/sh\necho "version=2.0.0"\n' >"$HOME/payload/$1"
 	chmod +x "$HOME/payload/$1"
 	local platform=Linux

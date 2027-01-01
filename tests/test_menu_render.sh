@@ -261,6 +261,14 @@ page_down|\e[6~
 EOF
 )
 
+test_a_key_right_after_an_arrow_is_not_swallowed() (
+	# Break caught: the decoder read on until a pause and lost the second key.
+	printf '\e[A \e[6~\e[[Aq' >"$TEST_TMP/burst.input"
+	exec {DOTFILES_TTY_IN_FD}<"$TEST_TMP/burst.input"
+	export DOTFILES_TTY_IN_FD
+	[[ "$(for _ in 1 2 3 4 5; do menu_read_key; done)" == $'up\ntoggle\npage_down\nignore\ncancel' ]]
+)
+
 expect_success 'simple menu has exactly one spacer before descriptions' test_simple_menu_has_one_spacer_before_descriptions
 expect_success 'down/up frames match redraw count without stale content' test_down_up_frames_match_redraw_count_without_stale_content
 expect_success 'no-description menu keeps its existing blank footer' test_no_description_keeps_existing_blank_footer
@@ -371,5 +379,6 @@ expect_success 'output-only headless TTY is unavailable without a shell diagnost
 expect_success 'terminal geometry prefers input FD with path-backed output' test_terminal_geometry_prefers_input_fd_with_path_backed_output
 expect_success 'terminal geometry uses input path with FD-backed output' test_terminal_geometry_uses_input_path_with_fd_backed_output
 expect_success 'FD key streams override paths for navigation cancel confirm and pagination' test_fd_key_stream_overrides_path_for_navigation_cancel_confirm_and_pagination
+expect_success 'a key right after an arrow is not swallowed' test_a_key_right_after_an_arrow_is_not_swallowed
 
 finish_tests

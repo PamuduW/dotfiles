@@ -49,7 +49,7 @@ test_dotfiles_probe_requires_remote_control_helper_links() (
 		ln -s "$REPO_DIR/bin/bin/$target" "$fake_home/bin/$target"
 	done
 	local output
-	output="$(HOME="$fake_home" _comp_probe_dotfiles)"
+	output="$(HOME="$fake_home" COMP_PLATFORM=linux _comp_probe_dotfiles)"
 	[[ "$output" == 'missing|2 managed stow target(s) missing or incorrect' ]]
 )
 

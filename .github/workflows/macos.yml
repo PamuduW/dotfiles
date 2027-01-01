@@ -1,0 +1,886 @@
+name: macOS startup
+
+# What a simulated Mac cannot prove: the system Bash 3.2, BSD tools, Homebrew's
+# real layout, and an Agentbot install. Started by hand, or by a push that
+# changes this file, which allows a run before the file reaches main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths: ['.github/workflows/macos.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: dotfiles
+      # The working branch, not main: this runs before a line of work is stable.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: PamuduW/dotfiles-shared
+          ref: development
+          path: dotfiles-shared
+
+      - name: This is an arm64 Mac with the system Bash
+        run: |
+          sw_vers
+          test "$(uname -s) $(uname -m)" = 'Darwin arm64'
+          /bin/bash -c 'echo "system Bash $BASH_VERSION"; ((BASH_VERSINFO[0] == 3))'
+          /bin/bash -c 'source dotfiles-shared/scripts/lib/shared/platform.sh && platform_os && platform_arch && platform_environment'
+
+      - name: A Rosetta shell is refused
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo '::notice::Rosetta is not installed on this runner; not tested.'
+            exit 0
+          fi
+          if output="$(arch -x86_64 /bin/bash dotfiles/bootstrap.sh </dev/null 2>&1)"; then exit 1; fi
+          echo "$output"
+          grep -q 'Rosetta' <<<"$output"
+
+      # An empty prefix stands in for a Mac without Homebrew.
+      - name: Without Homebrew, bootstrap stops before writing
+        run: |
+          mkdir "$RUNNER_TEMP/bare"
+          for way in file pipe; do
+            run=(env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP/bare"
+              BOOTSTRAP_MACOS_PREFIX=/nonexistent BOOTSTRAP_SELECTION=3 /bin/bash)
+            if [ "$way" = file ]; then
+              ! output="$("${run[@]}" dotfiles/bootstrap.sh </dev/null 2>&1)" || exit 1
+            else
+              ! output="$("${run[@]}" <dotfiles/bootstrap.sh 2>&1)" || exit 1
+            fi
+            echo "$output"
+            grep -q 'https://brew.sh' <<<"$output"
+            test -z "$(ls -A "$RUNNER_TEMP/bare")"
+          done
+
+      - name: Install the documented prerequisites
+        run: |
+          brew install bash coreutils flock git grep python3
+          node --version
+
+      # The checks from here on do not depend on each other, so one failure does
+      # not hide the rest.
+      - name: Dotfiles restarts from the system Bash
+        run: |
+          env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP" NO_COLOR=1 \
+            /bin/bash dotfiles/bin/bin/dotfiles help
+
+      - name: A piped bootstrap names Homebrew's Bash
+        if: ${{ !cancelled() }}
+        run: |
+          ! output="$(env BOOTSTRAP_SELECTION=3 /bin/bash <dotfiles/bootstrap.sh 2>&1)" || exit 1
+          echo "$output"
+          grep -q '| /opt/homebrew/bin/bash' <<<"$output"
+
+      # Homebrew's Bash with Apple's stat and shasum: how the token file is read
+      # before a session has put GNU tools on PATH.
+      - name: Token storage with the system tools
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/token"
+          # shellcheck disable=SC2016  # Expanded by the child shell.
+          env -u GITHUB_TOKEN PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$RUNNER_TEMP/token" \
+            XDG_CONFIG_HOME="$RUNNER_TEMP/token/config" /opt/homebrew/bin/bash -euo pipefail -c '
+              source dotfiles-shared/scripts/lib/shared/github_token.sh
+              dir="$HOME/mode"; mkdir "$dir"
+              chmod 700 "$dir"; test "$(_github_token_mode "$dir")" = 700
+              chmod 2700 "$dir"; test "$(_github_token_mode "$dir")" = 2700
+              test "$(printf abc | _github_token_sha256)" = \
+                ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+            '
+
+      # Agentbot updates itself only from its real origin, so it is cloned from
+      # GitHub. Bootstrap reuses the checkout and clones the shared library.
+      - name: Agentbot installs, updates and reruns
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          BOOTSTRAP_SELECTION: '3'
+        run: |
+          set -o pipefail
+          git clone -q -b development https://github.com/PamuduW/agentbot "$RUNNER_TEMP/home/agentbot"
+          for run in first second; do
+            env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME HOME="$RUNNER_TEMP/home" \
+              /bin/bash dotfiles/bootstrap.sh </dev/null 2>&1 | tee "$RUNNER_TEMP/$run.log"
+            for phase in install update; do
+              grep -Eq "^[[:space:]]+[0-9]+m [0-9]+s[[:space:]]+agentbot ${phase}$" "$RUNNER_TEMP/$run.log"
+            done
+          done
+          "$RUNNER_TEMP/home/agentbot/.venv/bin/python" --version
+
+      # Agentbot's own Python environment holds its imports, so its launchers
+      # only work once installed.
+      - name: Installed Agentbot restarts from the system Bash
+        run: |
+          for launcher in bin/agentbot install.sh; do
+            echo "== $launcher"
+            env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$RUNNER_TEMP/home" NO_COLOR=1 \
+              /bin/bash "$RUNNER_TEMP/home/agentbot/$launcher" help
+          done
+
+      # Everything a Mac is offered, except the identity only a person can give.
+      # Cloned from GitHub because the installer updates its checkouts first.
+      - name: Dotfiles components install, rerun and update
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          # Release lookups share the runner's address and its anonymous limit.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          git clone -q -b development https://github.com/PamuduW/dotfiles "$home/dotfiles"
+          git clone -q https://github.com/PamuduW/dotfiles-shared "$home/dotfiles-shared"
+          cd "$home/dotfiles"
+          on_mac() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin HOME="$home" /bin/bash "$@" </dev/null 2>&1; }
+          # The runner's own Node would satisfy the component. Hide it, so that
+          # nvm installs one.
+          for tool in node npm npx; do
+            ! [ -e "/opt/homebrew/bin/$tool" ] || mv "/opt/homebrew/bin/$tool" "$RUNNER_TEMP/own-$tool"
+          done
+          git config -f "$home/.gitconfig" credential.helper fixture-helper
+          # Portainer needs a running Docker, which has its own step below.
+          chosen="$(/opt/homebrew/bin/bash -c '
+            source scripts/lib/components/registry.sh
+            for key in "${COMP_KEYS[@]}"; do
+              case "$key" in git_identity | portainer) ;; *) printf "%s," "$key" ;; esac
+            done')"
+          DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-1.log"
+          test "$(git config -f "$home/.gitconfig" --get-all credential.helper)" = fixture-helper
+          grep -q 'Node.js v.* installed via nvm' "$RUNNER_TEMP/components-1.log"
+          grep -q '32 component(s) look good' "$RUNNER_TEMP/components-1.log"
+          DOTFILES_COMPONENTS="${chosen%,}" on_mac install.sh --install | tee "$RUNNER_TEMP/components-2.log"
+          grep -q 'Homebrew packages already installed' "$RUNNER_TEMP/components-2.log"
+          grep -q '32 component(s) look good' "$RUNNER_TEMP/components-2.log"
+          # asdf is asked for the latest Go each time, and keeps the one it has.
+          if grep -F '[STEP] Install' "$RUNNER_TEMP/components-2.log" | grep -v 'Install Go latest via asdf'; then
+            echo 'The second install was not a no-op.'
+            exit 1
+          fi
+          # No vendor installer edited a shell file: .bashrc is a link into the
+          # checkout, and the rest are the user's.
+          test -z "$(git -C "$home/dotfiles" status --porcelain)"
+          test -z "$(find "$home" -maxdepth 1 \( -name '.z*' -o -name .profile -o -name .bash_login \))"
+          if grep -i 'installer\|codex\|claude\|cursor\|agy' "$home/.bash_profile"; then exit 1; fi
+          file -b "$home"/.local/bin/* | tee "$RUNNER_TEMP/files.log"
+          test "$(grep -c 'arm64' "$RUNNER_TEMP/files.log")" -ge 9
+          on_mac bin/bin/dotfiles update --dry-run | tee "$RUNNER_TEMP/dry-run.log"
+          on_mac bin/bin/dotfiles update --yes | tee "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Infracost .*up to date' "$RUNNER_TEMP/dry-run.log"
+          grep -Eq '^ *Infracost .*already current' "$RUNNER_TEMP/update.log"
+          grep -Eq '^ *Homebrew .*(updated|checked)' "$RUNNER_TEMP/update.log"
+          grep -qF '[OK] Node.js on the LTS default' "$RUNNER_TEMP/update.log"
+          grep -qF '[SKIP] Python libraries already current' "$RUNNER_TEMP/update.log"
+          grep -q '0 failed; 0 not run' "$RUNNER_TEMP/update.log"
+          # Everything it installed, from a shell with none of it on PATH. Only the
+          # Git identity, which nobody gave, and Portainer are missing.
+          on_mac bin/bin/dotfiles status | tee "$RUNNER_TEMP/status.log"
+          grep -q '33 ok, 2 missing, 0 need attention' "$RUNNER_TEMP/status.log"
+
+      # From the environment a new window starts with: no Homebrew, no GNU tools.
+      - name: The linked shell files work in Homebrew's Bash
+        run: |
+          home="$RUNNER_TEMP/dotfiles-home"
+          fresh() { env -i HOME="$home" TMPDIR="$RUNNER_TEMP" TERM=dumb PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@" </dev/null; }
+          mkdir -p "$home/.config/agentbot"
+          echo 'GITHUB_TOKEN=fixture' >"$home/.config/agentbot/github.env"
+          chmod 700 "$home/.config/agentbot"
+          chmod 600 "$home/.config/agentbot/github.env"
+          cat >"$RUNNER_TEMP/shell-check.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          check git "$(type -P git)" "$HOME/bin/git"
+          check bash "$(type -P bash)" /opt/homebrew/bin/bash
+          check lazygit "$(type -P lazygit)" "$HOME/.local/bin/lazygit"
+          check 'no repeated PATH entry' "$(tr : '\n' <<<"$PATH" | sort | uniq -d)" ''
+          check token "${GITHUB_MCP_TOKEN:-}" fixture
+          check completion "${BASH_COMPLETION_VERSINFO:+loaded}" loaded
+          check node "$(file -b "$(type -P node)")" 'Mach-O 64-bit executable arm64'
+          check npm "$(npm --version >/dev/null && npx --version >/dev/null && echo yes)" yes
+          check pipx "$(pipx --version >/dev/null && echo yes)" yes
+          check python "$(python3 -c 'import PIL.Image, lxml.etree, openpyxl, docx, yaml, requests, bs4, jsonschema; print("yes")')" yes
+          check venv "$(python3 -m venv "$TMPDIR/venv-check" && "$TMPDIR/venv-check/bin/python" -c 'print("yes")')" yes
+          check ports "$(alias ports)" "alias ports='lsof -nP -iTCP -sTCP:LISTEN'"
+          check wrapper "$(git -C "$HOME/dotfiles" rev-parse --abbrev-ref HEAD)" development
+          echo 'from clip' | clip
+          check clip "$(pbpaste)" 'from clip'
+          check ai-brief "$(cd "$HOME/dotfiles" && ai-brief handoff | grep -c 'Write a handoff')" 1
+          check 'dpot while stopped' "$(dpot 2>&1 | grep -c 'To start it: colima start')" 1
+          cd "$HOME/dotfiles" && __dotfiles_prompt
+          check prompt "$([[ "$PS1" == *__dotfiles_git_text* ]] && echo yes)" yes
+          echo finished
+          BASH
+          fresh /opt/homebrew/bin/bash -lic "source '$RUNNER_TEMP/shell-check.sh'" 2>&1 | tee "$RUNNER_TEMP/shell.log"
+          grep -qx finished "$RUNNER_TEMP/shell.log"
+          if grep WRONG "$RUNNER_TEMP/shell.log"; then exit 1; fi
+          # As an agent or editor asks, without a terminal.
+          test "$(fresh /opt/homebrew/bin/bash -lc 'type -P lazygit')" = "$home/.local/bin/lazygit"
+          # Node, the npm tools and their browser, the same way.
+          mkdir "$RUNNER_TEMP/tools"
+          cat >"$RUNNER_TEMP/tools-check.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          cd "$TMPDIR/tools"
+          echo '# Title' >good.md; printf '# Title\n### Skipped\n' >bad.md
+          echo 'plain words' >good.txt; echo 'plain wrods' >bad.txt
+          echo 'graph TD; A-->B' >drawing.mmd
+          page='data:text/html,<title>Fixture</title><h1>hi</h1>'
+          check node "$(type -P node)" "$HOME/.nvm/versions/node/$(<"$HOME/.nvm/alias/default")/bin/node"
+          check 'markdownlint pass' "$(markdownlint-cli2 good.md >/dev/null 2>&1; echo $?)" 0
+          check 'markdownlint fail' "$(markdownlint-cli2 bad.md 2>&1 | grep -c MD001)" 1
+          check 'cspell pass' "$(cspell --no-progress good.txt >/dev/null 2>&1; echo $?)" 0
+          check 'cspell fail' "$(cspell --no-progress bad.txt 2>&1 | grep -c 'Unknown word (wrods)')" 1
+          check browser "$(chrome-headless-shell --dump-dom "$page" | grep -c '<h1>hi</h1>')" 1
+          check 'browser build' "$(file -b "$HOME/.local/share/chrome-headless-shell/chrome-headless-shell")" 'Mach-O 64-bit executable arm64'
+          mmdc -q -i drawing.mmd -o drawing.svg
+          check mermaid "$(grep -c '<svg' drawing.svg)" 1
+          mkdir go-check && printf 'package main\nfunc main() { println("built") }\n' >go-check/main.go
+          (cd go-check && go mod init fixture >/dev/null 2>&1 && go build -o hello .)
+          check go "$(go-check/hello 2>&1)" built
+          check 'go build' "$(file -b go-check/hello)" 'Mach-O 64-bit executable arm64'
+          mkdir env-check && echo 'export FROM_ENVRC=yes' >env-check/.envrc
+          check 'direnv blocks' "$(direnv exec env-check true >/dev/null 2>&1; echo $?)" 1
+          direnv allow env-check
+          check 'direnv allows' "$(direnv exec env-check printenv FROM_ENVRC 2>/dev/null)" yes
+          mkdir graph-check && printf 'def alpha():\n    return beta()\n\ndef beta():\n    return 1\n' >graph-check/app.py
+          (cd graph-check && graphify update . >../graphify.log 2>&1) || tail -20 graphify.log
+          check graphify "$(grep -c '"nodes"' graph-check/graphify-out/graph.json)" 1
+          call='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"fixture","version":"1"}}}'
+          check 'terraform mcp' "$( (echo "$call"; sleep 3) | terraform-mcp-server stdio --toolsets registry 2>/dev/null | grep -c '"serverInfo"')" 1
+          check pwsh "$(pwsh -NoProfile -Command '[Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture')" Arm64
+          check 'obsidian build' "$(lipo -archs /Applications/Obsidian.app/Contents/MacOS/Obsidian | grep -cw arm64)" 1
+          check 'obsidian signature' "$(codesign --verify --deep --strict /Applications/Obsidian.app >/dev/null 2>&1; echo $?)" 0
+          check compose "$(docker compose version | grep -c 'Compose version')" 1
+          check buildx "$(docker buildx version | grep -c buildx)" 1
+          check 'docker context' "$(docker context show)" default
+          check 'docker build' "$(file -bL "$(type -P docker)")" 'Mach-O 64-bit executable arm64'
+          for tool in agent codex claude agy direnv terraform-mcp-server docker colima lazydocker; do
+            check "$tool" "$("$tool" --version | grep -cE '[0-9]+\.[0-9]+\.[0-9]+')" 1
+          done
+          for tool in codex claude agy direnv terraform-mcp-server lazydocker; do
+            check "$tool build" "$(file -bL "$(type -P "$tool")")" 'Mach-O 64-bit executable arm64'
+          done
+          check 'playwright page' "$(playwright-cli open "$page" | grep -c 'Page Title: Fixture')" 1
+          playwright-cli screenshot --filename=page.png
+          playwright-cli close
+          check 'playwright screenshot' "$(file -b page.png | cut -d, -f1)" 'PNG image data'
+          echo finished
+          BASH
+          fresh /opt/homebrew/bin/bash -lc "source '$RUNNER_TEMP/tools-check.sh'" 2>&1 | tee "$RUNNER_TEMP/tools.log"
+          grep -qx finished "$RUNNER_TEMP/tools.log"
+          if grep WRONG "$RUNNER_TEMP/tools.log"; then exit 1; fi
+          # macOS reads fonts from the account's own folder, whatever HOME says.
+          mkdir -p ~/Library/Fonts
+          cp -R "$home/Library/Fonts/ubuntu-sans-mono" ~/Library/Fonts/
+          for _ in 1 2 3 4 5 6; do
+            system_profiler SPFontsDataType >"$RUNNER_TEMP/fonts.log" 2>/dev/null
+            ! grep -q 'ubuntu-sans-mono/UbuntuSansMono-Regular.ttf' "$RUNNER_TEMP/fonts.log" || break
+            sleep 5
+          done
+          grep -m1 'ubuntu-sans-mono/UbuntuSansMono-Regular.ttf' "$RUNNER_TEMP/fonts.log"
+          # The system Bash stops early, and the Git command moves to a newer one.
+          fresh /bin/bash -lic 'type __dotfiles_prompt' 2>&1 | tee "$RUNNER_TEMP/old.log" || true
+          grep -q 'exec /opt/homebrew/bin/bash -l' "$RUNNER_TEMP/old.log"
+          fresh /bin/bash "$home/bin/git" --version
+
+      # Dotfiles' own tests of what the simulated Mac can only imitate: Git's
+      # guards, tmux and the browser opener, with Homebrew's Bash and Git.
+      - name: The Git guards and task shells pass their tests on a Mac
+        if: ${{ !cancelled() }}
+        run: |
+          cd dotfiles
+          PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:/opt/homebrew/opt/grep/libexec/gnubin:$PATH"
+          failed=0
+          for test in git_wrapper git_config task_shell; do
+            echo "== $test"
+            DOTFILES_REAL_GIT=/opt/homebrew/bin/git /opt/homebrew/bin/bash "tests/test_$test.sh" || failed=1
+          done
+          exit "$failed"
+
+      - name: Shortcuts, full update and two installs at once
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          cat >"$RUNNER_TEMP/shortcuts.sh" <<'BASH'
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; fi; }
+          check ex "$(ex "$HOME" >/dev/null 2>&1; echo $?)" 0
+          check 'ex, no such folder' "$(ex "$HOME/none" >/dev/null 2>&1; echo $?)" 1
+          check 'browser is left to macOS' "${BROWSER:-unset}" unset
+          check 'lab-shell refuses' "$(lab-shell touch "$HOME/escaped" 2>&1 | grep -c 'No command ran')$(lab-shell true 2>/dev/null; echo $?)$(ls "$HOME/escaped" 2>/dev/null)" 1127
+          check 'cloud-lab refuses' "$(cloud-lab --verify >/dev/null 2>&1; [ $? -ne 0 ] && echo yes)" yes
+          check 'cloud-lab setup refuses without Docker' "$(cloud-lab --setup 2>&1 | grep -c 'No command ran')" 1
+          check 'cloud-lab preview' "$(cloud-lab helm --preview | grep -c 'without network\|render enabled')" 2
+          check 'codex-rc usage' "$(codex-rc wrong >/dev/null 2>&1; echo $?)" 64
+          echo finished
+          BASH
+          run /opt/homebrew/bin/bash -lic "source '$RUNNER_TEMP/shortcuts.sh'" | tee "$RUNNER_TEMP/shortcuts.log"
+          grep -qx finished "$RUNNER_TEMP/shortcuts.log"
+          if grep WRONG "$RUNNER_TEMP/shortcuts.log"; then exit 1; fi
+          # Two whole installs of the same tools, replacing them, at once.
+          for n in 1 2; do
+            run DOTFILES_COMPONENTS=vale,trivy,zizmor,direnv DOTFILES_FORCE_REINSTALL=1 /bin/bash "$home/dotfiles/install.sh" --install >"$RUNNER_TEMP/at-once-$n.log" &
+            pids[n]=$!
+          done
+          for n in 1 2; do
+            wait "${pids[n]}" || { cat "$RUNNER_TEMP/at-once-$n.log"; exit 1; }
+            grep '4 component(s) look good' "$RUNNER_TEMP/at-once-$n.log"
+          done
+          test -z "$(find "$home/.local/bin" -name '.*' ! -name .)"
+          # Without Agentbot, which has its own step above. A disposable identity,
+          # because the final health check asks for one.
+          git config -f "$home/.gitconfig" user.name 'Dotfiles Test'
+          git config -f "$home/.gitconfig" user.email 'dotfiles-test@example.invalid'
+          rc=0
+          run /bin/bash "$home/dotfiles/bin/bin/dotfiles" full-update | tee "$RUNNER_TEMP/full.log" || rc=$?
+          echo "full update ended with $rc"
+          grep -q 'Agentbot is not installed, so this run updated Dotfiles only' "$RUNNER_TEMP/full.log"
+          grep -q '0 failed; 0 not run' "$RUNNER_TEMP/full.log"
+          # Portainer was never chosen, so it is not enrolled, and it is the one
+          # thing the health check still names. That alone makes the status 1.
+          test "$rc" -eq 1
+          grep -q 'Portainer CE  Docker has not been started yet' "$RUNNER_TEMP/full.log"
+          run /bin/bash "$home/dotfiles/bin/bin/dotfiles" status | grep '34 ok, 1 missing, 0 need attention'
+
+      # An app starts its agents with only the system's folders on PATH. The
+      # tools are the ones installed above; Agentbot only reads here.
+      - name: Agentbot finds the same programs from an app as from a terminal
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          agentbot="$RUNNER_TEMP/home/agentbot"
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          for topic in graphify boost; do
+            run "$agentbot/bin/agentbot" "$topic" status | tee "$RUNNER_TEMP/app-$topic.log" || true
+            grep -Eq "CLI +\| ~/.local/bin/$topic +\| ok" "$RUNNER_TEMP/app-$topic.log"
+          done
+          run "$agentbot/bin/agentbot" doctor >"$RUNNER_TEMP/app-doctor.log" || true
+          run /opt/homebrew/bin/bash -lic "'$agentbot/bin/agentbot' doctor >'$RUNNER_TEMP/terminal-doctor.log'" || true
+          grep -q 'need attention' "$RUNNER_TEMP/app-doctor.log"
+          if grep 'npx is not available' "$RUNNER_TEMP/app-doctor.log"; then exit 1; fi
+          diff "$RUNNER_TEMP/terminal-doctor.log" "$RUNNER_TEMP/app-doctor.log"
+          cd "$agentbot"
+          # The tests put a home in the temporary folder, which is behind a link
+          # here. A real home is not, and Boost storage refuses links.
+          run TMPDIR="$(cd "$TMPDIR" && pwd -P)" .venv/bin/python -m unittest -b \
+            tests.test_boost_engine tests.test_workspace_memory \
+            tests.test_mac_statuslines tests.test_claude_statusline tests.test_cursor_statusline \
+            tests.test_mcp_service tests.test_vscode.MacHostTests \
+            tests.test_atomic_io tests.test_cli_config tests.test_claude_vibewise_hook \
+            tests.test_mcp_reconcile tests.test_mcp_filter tests.test_github_mcp_bridge \
+            tests.test_bootstrap_engine tests.test_memory_session_config \
+            tests.test_mcp_state tests.test_workspace_state tests.test_workspace_service \
+            tests.test_setup_review.CodexIsolationTests.test_preflight_reaps_child_when_its_input_pipe_closes \
+            tests.test_setup_review.CodexIsolationTests.test_preflight_reports_its_own_error_when_the_child_has_already_ended
+
+      # Apple's Git and Bash, a disk that ignores letter case, and temporary
+      # folders behind links.
+      - name: Agentbot's memory works on a Mac's disk
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/memory home"
+          mkdir -p "$home"
+          git config -f "$home/.gitconfig" user.name fixture
+          git config -f "$home/.gitconfig" user.email fixture@example.invalid
+          temporary="$(cd "$TMPDIR" && pwd -P)"
+          cd "$RUNNER_TEMP/home/agentbot"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          failed=0
+          refused() {
+            if run bin/agentbot memory "${@:2}" --json >"$RUNNER_TEMP/memory.log"; then echo "accepted: ${*:2}"; failed=1; fi
+            cat "$RUNNER_TEMP/memory.log"
+            grep -q "$1" "$RUNNER_TEMP/memory.log" || failed=1
+          }
+          run git --version
+          run bin/agentbot memory setup --new "$home/Vault" --yes || failed=1
+          run bin/agentbot memory validate || failed=1
+          refused 'temporary directory' setup --new "$temporary/vault" --yes
+          refused 'outside the vault' backup --destination "$home/VAULT/backup" --yes
+          run bin/agentbot memory backup --destination "$home/backup" --yes || failed=1
+          refused 'outside the active vault' restore --source "$home/backup" --destination "$home/vault/copy" --yes
+          run git -C "$home/Vault" status --porcelain | tee "$RUNNER_TEMP/memory.log"
+          if [ -s "$RUNNER_TEMP/memory.log" ]; then failed=1; fi
+          # Thousands of Git processes, so in four parts at once.
+          parts=('' '' '' '') pids=() index=0
+          for file in tests/test_memory*.py tests/test_boot_memory_integration.py; do
+            module="${file##*/}"
+            parts[index % 4]+=" tests.${module%.py}"
+            index=$((index + 1))
+          done
+          for index in 0 1 2 3; do
+            # shellcheck disable=SC2086 # A list of module names.
+            run TMPDIR="$temporary" .venv/bin/python -m unittest -b ${parts[index]} >"$RUNNER_TEMP/memory-$index.log" &
+            pids+=("$!")
+          done
+          for index in 0 1 2 3; do
+            wait "${pids[index]}" || failed=1
+            cat "$RUNNER_TEMP/memory-$index.log"
+          done
+          exit "$failed"
+
+      # Every part Agentbot sets up, twice, over settings somebody already has.
+      - name: Agentbot sets up its seven parts and keeps personal settings
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tools="$RUNNER_TEMP/dotfiles-home"
+          home="$RUNNER_TEMP/home of me"
+          mkdir -p "$home"/{.claude,.codex,.cursor,.gemini/antigravity-cli,.local/bin}
+          for repo in agentbot dotfiles-shared; do
+            git clone -q -b development "https://github.com/PamuduW/$repo" "$home/$repo"
+          done
+          ln -s "$tools/.nvm" "$home/.nvm"
+          for tool in boost graphify claude codex agent cursor-agent; do ln -s "$tools/.local/bin/$tool" "$home/.local/bin/$tool"; done
+          echo '{"mine": 1, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}' >"$home/.claude/settings.json"
+          printf 'mine = "kept"\n[mcp_servers.mine]\ncommand = "mine"\n' >"$home/.codex/config.toml"
+          echo '{"mine": 1}' >"$home/.cursor/cli-config.json"
+          echo '{"mcpServers": {"mine": {"command": "mine"}}, "other": 1}' >"$home/.claude.json"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          snapshot() {
+            (cd "$home" && find .agents .claude .claude.json .codex .cursor .gemini .config .boost bin \
+              \( -type f -o -type l \) ! -path '*/backups/*' ! -name '*.agentbot-backup' ! -name '*.bak' ! -name .skill-lock.json |
+              sort | while read -r file; do
+                # Boost sorts the keys the next time it runs, so compare values.
+                if [ "$file" = .claude/settings.json ]; then
+                  echo "$file $(python3 -m json.tool --sort-keys "$file" | cksum)"
+                elif [ -L "$file" ]; then echo "$file -> $(readlink "$file")"; else echo "$file $(cksum <"$file")"; fi
+              done)
+          }
+          for n in 1 2; do
+            run /bin/bash "$home/agentbot/install.sh" install | tee "$RUNNER_TEMP/parts-$n.log"
+            # Graphify's part of an install only refreshes what this turned on.
+            [[ "$n" == 2 ]] || run "$home/bin/agentbot" graphify setup
+            snapshot >"$RUNNER_TEMP/parts-$n.files"
+          done
+          wc -l "$RUNNER_TEMP/parts-2.files"
+          diff "$RUNNER_TEMP/parts-1.files" "$RUNNER_TEMP/parts-2.files"
+          for client in claude cursor; do
+            line="$(echo '{"model":{"display_name":"Opus"},"cwd":"/tmp"}' |
+              env -i HOME="$home" PATH=/usr/bin:/bin "$home/.$client/statusline-command.sh")"
+            echo "$client status line: $line"
+            [[ "$line" == *Opus*/tmp* ]]
+          done
+          cat >"$RUNNER_TEMP/parts.py" <<'PY'
+          import json, pathlib, select, subprocess, sys, tomllib
+          home = pathlib.Path(sys.argv[1])
+          read = lambda name: json.loads((home / name).read_text())
+          claude, servers = read(".claude/settings.json"), read(".claude.json")
+          # Values, because Boost rewrites this file in its own style.
+          codex = tomllib.loads((home / ".codex/config.toml").read_text())
+          checks = {
+              "claude setting": claude.get("mine") == 1,
+              "claude hook": "echo mine" in json.dumps(claude["hooks"]["SessionStart"]),
+              "claude server": servers["mcpServers"]["mine"] == {"command": "mine"} and servers["other"] == 1,
+              "codex": codex.get("mine") == "kept" and codex["mcp_servers"]["mine"] == {"command": "mine"},
+              "cursor": read(".cursor/cli-config.json").get("mine") == 1,
+          }
+          hello = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+              "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}})
+          launcher, started = str(home / "bin/agentbot"), []
+          for name, server in sorted(servers["mcpServers"].items()):
+              if name == "mine" or "command" not in server:
+                  continue
+              checks[f"{name} names the launcher"] = server["command"] == launcher
+              child = subprocess.Popen([server["command"], *server.get("args", [])], stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/",
+                  env={"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"})
+              try:
+                  child.stdin.write(hello + "\n"); child.stdin.flush()
+              except BrokenPipeError:
+                  pass
+              ready = select.select([child.stdout], [], [], 40)[0]
+              answer = child.stdout.readline().strip() if ready else "no answer"
+              child.kill(); child.wait()
+              print(f"{name}: {answer[:150]}")
+              if '"serverInfo"' in answer:
+                  started.append(name)
+          checks["a server starts by its registered command"] = bool(started)
+          for name, passed in checks.items():
+              print("ok" if passed else "WRONG", name)
+          sys.exit(not all(checks.values()))
+          PY
+          "$home/agentbot/.venv/bin/python" "$RUNNER_TEMP/parts.py" "$home"
+          for part in graphify boost; do
+            run "$home/bin/agentbot" "$part" status | tee "$RUNNER_TEMP/$part.status"
+            grep -Eq 'State +\| ready' "$RUNNER_TEMP/$part.status"
+          done
+          grep -q boost "$home/.claude/settings.json"
+          run "$home/bin/agentbot" boost off
+          if grep -n boost-hook "$home/.claude/settings.json"; then exit 1; fi
+          grep -q 'echo mine' "$home/.claude/settings.json"
+
+      # The skills' own scripts, with the shell and the Python a Mac has. PATH
+      # starts with Apple's folders, so `bash` is 3.2 and has no GNU tools.
+      - name: The skills' scripts run with Apple's tools
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/home of me"
+          brew install shellcheck
+          git clone -q -b development https://github.com/PamuduW/agentbot_skills "$RUNNER_TEMP/agentbot_skills"
+          cd "$RUNNER_TEMP/agentbot_skills"
+          # The Node that Dotfiles installed: its step hid the runner's own.
+          nvm="$RUNNER_TEMP/dotfiles-home/.nvm"
+          node="$nvm/versions/node/$(<"$nvm/alias/default")/bin"
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$node"
+          bash --version | head -1
+          node --version
+          failed=0
+          for python in /usr/bin/python3 /opt/homebrew/bin/python3 "$home/agentbot/.venv/bin/python"; do
+            echo "== $python $("$python" --version)"
+            "$python" -B -m unittest discover -s tests || failed=1
+          done
+          echo '== Homebrew ShellCheck, found without its folder on PATH'
+          env PATH=/usr/bin:/bin /usr/bin/python3 -I skills/shell-yaml-check/scripts/check.py shell >"$RUNNER_TEMP/check.json" <<'SH' || true
+          #!/bin/sh
+          echo "$never_set"
+          SH
+          cat "$RUNNER_TEMP/check.json"
+          grep -q SC2154 "$RUNNER_TEMP/check.json" || failed=1
+          echo '== Brainstorming in its default folder, below the /tmp link'
+          if ! started="$(bash skills/brainstorming/scripts/start-server.sh --background)"; then
+            echo "$started"
+            cat /tmp/brainstorm-*/state/server.log
+            exit 1
+          fi
+          session="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["screen_dir"].rsplit("/", 1)[0])' "$started")"
+          bash skills/brainstorming/scripts/stop-server.sh "$session" | tee "$RUNNER_TEMP/stop.json"
+          grep -q stopped "$RUNNER_TEMP/stop.json" || failed=1
+          if [ -e "$session" ]; then echo "left behind: $session"; failed=1; fi
+          echo '== Copying gives a rich editor HTML and a plain one the source'
+          copy() { env -i HOME="$home" PATH=/usr/bin:/bin NO_COLOR=1 "$home/bin/agentbot" copy "$@" 2>&1; }
+          pasted() { LC_ALL=en_US.UTF-8 pbpaste; }
+          html() { osascript -e 'the clipboard as «class HTML»' 2>/dev/null | sed 's/.*HTML//; s/[^0-9A-F].*//' | xxd -r -p; }
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          draft=$'**café 🧪** [site](https://example.org)\n\n- one\n\n| Task | State |\n| --- | --- |\n| Build | සමත් |\n\n```yaml\na:\n  b: 1  \n```'
+          copy jira <<<"$draft" || failed=1
+          check 'source text' "$(pasted)" "$draft"
+          html >"$RUNNER_TEMP/paste.html"
+          cat "$RUNNER_TEMP/paste.html"
+          for part in '<meta charset="utf-8">' '<strong>café 🧪</strong>' 'href="https://example.org"' '<li>one</li>' '<td>සමත්</td>' '  b: 1  '; do
+            grep -qF "$part" "$RUNNER_TEMP/paste.html" || { echo "missing: $part"; failed=1; }
+          done
+          copy excel <<<$'| Task | Sum |\n| --- | --- |\n| é | =1+1 |' || failed=1
+          check 'spreadsheet cells' "$(pasted)" $'Task\tSum\né\t\'=1+1'
+          check 'no old HTML left' "$(html)" ''
+          copy jira --preview <<<'**bold**' | grep '<strong>bold</strong>' || failed=1
+          check 'a preview copies nothing' "$(pasted | head -1)" $'Task\tSum'
+          echo 'café 🧪' | env -i HOME="$home" PATH=/usr/bin:/bin "$GITHUB_WORKSPACE/dotfiles/bin/bin/clip"
+          check 'clip without a locale' "$(pasted)" 'café 🧪'
+          # Other people's skills cannot be fixed here, so these only warn.
+          echo '== Every installed skill script, read by the system Bash and Python'
+          count=0
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.py) check=(/usr/bin/python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())') ;;
+              *.sh) check=(/bin/bash -n) ;;
+              *) head -1 "$file" | LC_ALL=C grep -aEq '^#!.*[/ ](ba)?sh( |$)' || continue; check=(/bin/bash -n) ;;
+            esac
+            count=$((count + 1))
+            "${check[@]}" "$file" >"$RUNNER_TEMP/read.log" 2>&1 ||
+              echo "::warning::${file#"$home/"}: $(tail -1 "$RUNNER_TEMP/read.log")"
+          done < <(find "$home/.agents/skills" -type f -print0)
+          echo "$count scripts read"
+          [ "$count" -gt 0 ] || failed=1
+          exit "$failed"
+
+      # Settings brought from another machine still name its home folder.
+      - name: Agentbot repairs settings from another home folder
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/moved home"
+          mv "$RUNNER_TEMP/home of me" "$home"
+          # As they arrive from Linux. macOS answers /home through a link.
+          python3 - "$home" "$RUNNER_TEMP/home of me" <<'PY'
+          import json, pathlib, sys
+          home, old = pathlib.Path(sys.argv[1]), sys.argv[2]
+          for name in (".config/agentbot/mcp.json", ".cursor/cli-config.json", ".gemini/config/skills.json"):
+              path = home / name
+              text = path.read_text()
+              path.write_text(text.replace(str(pathlib.Path(old).resolve()), "/home/old me").replace(old, "/home/old me"))
+          for link in (home / ".codex/skills").iterdir():
+              if link.is_symlink():
+                  link.unlink()
+                  link.symlink_to(f"/home/old me/.agents/skills/{link.name}")
+          workspaces = home / ".config/agentbot/workspaces.json"
+          workspaces.write_text(json.dumps({"version": 1, "workspaces": [{"path": "/home/old me/project",
+              "kind": "git", "policy_mode": "managed", "profile": "safe-default", "targets": ["agents"],
+              "enabled": True, "last_commit": None, "last_rendered_at": None}]}))
+          workspaces.chmod(0o600)
+          PY
+          grep -c '/home/old me' "$home/.config/agentbot/mcp.json"
+          # The launcher is the one link the installer asks a person to remove.
+          rm -rf "$home/agentbot/.venv" "$home/bin/agentbot" "$home/bin/mcp-profile"
+          env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb \
+            /bin/bash "$home/agentbot/install.sh" install </dev/null 2>&1 | tee "$RUNNER_TEMP/moved.log"
+          cat >"$RUNNER_TEMP/moved.py" <<'PY'
+          import json, pathlib, subprocess, sys
+          home = pathlib.Path(sys.argv[1])
+          launcher = str(home / "bin/agentbot")
+          env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "NO_COLOR": "1"}
+          read = lambda name: json.loads((home / name).read_text())
+          def agentbot(*args):
+              return subprocess.Popen([launcher, *args], env=env, cwd="/", text=True, stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+          def registered(names):
+              servers = read(".claude.json")["mcpServers"]
+              owned = {r["catalog_id"] for r in read(".config/agentbot/mcp.json")["managed"] if r["client"] == "claude"}
+              return all(f"agentbot_{name}" in servers and name in owned for name in names)
+          records = read(".config/agentbot/mcp.json")["managed"]
+          commands = {s["command"] for s in read(".claude.json")["mcpServers"].values() if "command" in s}
+          checks = {
+              "records name this home": bool(records) and all(r["destination"].startswith(str(home)) for r in records),
+              "commands name this launcher": commands == {"mine", launcher},
+              "no dead Codex link": not [p for p in (home / ".codex/skills").iterdir() if not p.exists()],
+              "cursor status line": str(home) in read(".cursor/cli-config.json")["statusLine"]["command"],
+          }
+          names, clients = ("aws_knowledge", "gitlab_read"), ("--targets", "claude", "codex", "--yes")
+          for turn in range(5):
+              agentbot("mcp", "off", "--select", *names, *clients).communicate()
+              runs = [agentbot("mcp", "setup", "--select", name, *clients) for name in names]
+              output = [run.communicate()[0] for run in runs]
+              passed = all(run.returncode == 0 for run in runs) and registered(names)
+              checks[f"two registrations at once, round {turn + 1}"] = passed
+              if not passed:
+                  print(*output)
+          for server, tool, arguments, message in (
+              ("gitlab_read", "gitlab_project", {"project_id": "a/b"}, "Configure the GitLab read token"),
+              ("atlassian_read", "jira_projects", {}, "Configure Atlassian"),
+              ("azure_read", "azure_subscriptions", {}, "Azure is locked"),
+          ):
+              child = agentbot("mcp", "serve", "--catalog-id", server)
+              for request in (
+                  {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                      "clientInfo": {"name": "t", "version": "1"}}},
+                  {"method": "notifications/initialized"},
+                  {"id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}},
+              ):
+                  child.stdin.write(json.dumps({"jsonrpc": "2.0", **request}) + "\n")
+                  child.stdin.flush()
+                  answer = child.stdout.readline() if "id" in request else ""
+              child.kill(); child.wait()
+              checks[f"{server} says what is missing"] = message in answer
+              if message not in answer:
+                  print(answer[:300])
+          for name, passed in checks.items():
+              print("ok" if passed else "WRONG", name)
+          sys.exit(not all(checks.values()))
+          PY
+          "$home/agentbot/.venv/bin/python" "$RUNNER_TEMP/moved.py" "$home"
+          run() { env PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          run "$home/bin/agentbot" workspaces | tee "$RUNNER_TEMP/workspaces.log"
+          grep -q 'old me' "$RUNNER_TEMP/workspaces.log"
+          run "$home/bin/agentbot" workspaces --remove '/home/old me/project'
+          if grep -q 'old me' "$home/.config/agentbot/workspaces.json"; then exit 1; fi
+
+      # Each tool reads its own settings and names Agentbot's servers. Nobody is
+      # signed in here, so no tool is asked to do any work.
+      - name: Each agent tool lists Agentbot's servers
+        if: ${{ !cancelled() }}
+        env:
+          NO_COLOR: '1'
+        run: |
+          home="$RUNNER_TEMP/moved home"
+          ln -sf "$RUNNER_TEMP/dotfiles-home/.local/bin/agy" "$home/.local/bin/agy"
+          cd "$home"
+          run() { env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb NO_COLOR=1 "$@" </dev/null 2>&1; }
+          failed=0
+          run "$home/bin/agentbot" mcp setup --select aws_knowledge gitlab_read \
+            --targets claude codex cursor antigravity --yes || failed=1
+          for tool in claude codex cursor-agent agy; do
+            echo "== $tool $(run "$home/.local/bin/$tool" --version | tail -1)"
+            run "$home/.local/bin/$tool" mcp list >"$RUNNER_TEMP/list-$tool.log" || failed=1
+            cat "$RUNNER_TEMP/list-$tool.log"
+            for server in aws_knowledge gitlab_read; do
+              grep -q "agentbot_$server" "$RUNNER_TEMP/list-$tool.log" || { echo "missing: $server"; failed=1; }
+            done
+          done
+          # Claude also starts them, by the launcher's full path.
+          grep -q 'agentbot_aws_knowledge.*Connected' "$RUNNER_TEMP/list-claude.log" || failed=1
+          exit "$failed"
+
+      # The real editor, with the whole list Agentbot ships for a Mac.
+      - name: Agentbot sets up VS Code and leaves other profiles alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          brew install --cask visual-studio-code
+          agentbot="$RUNNER_TEMP/moved home/agentbot"
+          home="$RUNNER_TEMP/editor home"
+          user="$home/Library/Application Support/Code/User"
+          mkdir -p "$user" "$home/project"
+          printf '{\n  // mine\n  "editor.rulers": [99] // the last one\n}\n' >"$user/settings.json"
+          cp "$user/settings.json" "$RUNNER_TEMP/own-settings.json"
+          run() { env -u HOMEBREW_PREFIX -u XDG_CONFIG_HOME PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          code() { run '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code' "$@"; }
+          failed=0
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          # The app is here and was never opened.
+          run "$agentbot/bin/agentbot" vscode status | tee "$RUNNER_TEMP/editor-0.log"
+          check 'a preview writes nothing' "$(find "$home" -type f | wc -l | tr -d ' ')" 1
+          check 'extensions are missing' "$(grep -c 'to install' "$RUNNER_TEMP/editor-0.log")" 1
+          run "$agentbot/bin/agentbot" vscode apply | tee "$RUNNER_TEMP/editor-1.log" || failed=1
+          check 'the copy of the settings' "$(cksum <"$user/settings.json.agentbot-backup")" "$(cksum <"$RUNNER_TEMP/own-settings.json")"
+          check 'own comments stay' "$(grep -cE '// mine|// the last one' "$user/settings.json")" 2
+
+          # A second profile with an extension of its own. Only a window makes one.
+          # `code` starts the app through `open`, which gives it the account's home.
+          app='/Applications/Visual Studio Code.app/Contents'
+          run "$app/MacOS/$(defaults read "$app/Info" CFBundleExecutable)" --profile Work --new-window "$home/project" >"$RUNNER_TEMP/window.log" &
+          for _ in $(seq 90); do
+            ! grep -q '"Work"' "$user/globalStorage/storage.json" 2>/dev/null || break
+            sleep 1
+          done
+          code --profile Work --install-extension tamasfe.even-better-toml || {
+            failed=1
+            tail -20 "$RUNNER_TEMP/window.log"
+            grep -l '"Work"' "$user/globalStorage/storage.json" "$HOME/Library/Application Support/Code/User/globalStorage/storage.json" || true
+          }
+          osascript -e 'quit app "Visual Studio Code"' || true
+          sleep 10
+          pkill -f "$app/" || true
+          cp "$user/settings.json" "$RUNNER_TEMP/applied.json"
+          cat >"$RUNNER_TEMP/editor.py" <<'PY'
+          import sys
+          from pathlib import Path
+          home, root = map(Path, sys.argv[1:])
+          sys.path.insert(0, str(root))
+          from src import vscode
+          host = vscode.resolve_hosts(home)["mac"]
+          print("\n".join(vscode.installed_extensions(host)))
+          settings = vscode.read_settings(host.settings_path)[0]
+          assert settings["editor.rulers"] == [99], settings
+          PY
+          run "$agentbot/.venv/bin/python" "$RUNNER_TEMP/editor.py" "$home" "$agentbot" | sort >"$RUNNER_TEMP/seen.txt"
+          code --list-extensions | grep -E '^[^ ]+\.[^ ]+$' | tr '[:upper:]' '[:lower:]' | sort >"$RUNNER_TEMP/listed.txt"
+          wc -l "$RUNNER_TEMP/listed.txt"
+          diff "$RUNNER_TEMP/listed.txt" "$RUNNER_TEMP/seen.txt" || failed=1
+          check 'the other profile has its own' "$(code --profile Work --list-extensions | grep -c even-better-toml)" 1
+          check 'on the same disk folder' "$(find "$home/.vscode/extensions" -maxdepth 1 -name 'tamasfe.even-better-toml-*' | wc -l | tr -d ' ')" 1
+          check 'and not in this one' "$(grep -c even-better-toml "$RUNNER_TEMP/seen.txt")" 0
+          find "$user/profiles" -type f -exec cksum {} + | sort >"$RUNNER_TEMP/profiles-1.txt"
+          check 'the other profile is on disk' "$([ -s "$RUNNER_TEMP/profiles-1.txt" ] && echo yes)" yes
+          run "$agentbot/bin/agentbot" vscode apply | tee "$RUNNER_TEMP/editor-2.log" || failed=1
+          check 'a second run installs nothing' "$(grep -c 'nothing to install' "$RUNNER_TEMP/editor-2.log")" 1
+          check 'a second run keeps the settings' "$(cksum <"$user/settings.json")" "$(cksum <"$RUNNER_TEMP/applied.json")"
+          find "$user/profiles" -type f -exec cksum {} + | sort | diff "$RUNNER_TEMP/profiles-1.txt" - || failed=1
+          exit "$failed"
+
+      # A throwaway Keychain and made-up accounts, and a vault of one note.
+      - name: Saved logins, the browser, the editor font and Obsidian
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/desktop home"
+          mkdir -p "$home/Library/Keychains" "$home/Library/Preferences"
+          failed=0
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          run() { env -i HOME="$home" PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin GIT_TERMINAL_PROMPT=0 gtimeout 60 "$@" </dev/null 2>&1; }
+          ask() { printf 'protocol=https\nhost=%s\n\n' "$1" >"$RUNNER_TEMP/ask"; run /bin/bash -c 'git credential fill <"$1"' - "$RUNNER_TEMP/ask" | grep -E '^username=|prompts disabled' || true; }
+          run git config --system --get-all credential.helper
+          run security create-keychain -p fixture fixture.keychain-db
+          run security list-keychains -d user -s fixture.keychain-db
+          run security default-keychain -d user -s fixture.keychain-db
+          run security unlock-keychain -p fixture fixture.keychain-db
+          run security set-keychain-settings fixture.keychain-db
+          printf 'protocol=https\nhost=saved.invalid\nusername=keychain\npassword=made-up\n\n' >"$RUNNER_TEMP/approve"
+          run /bin/bash -c 'git credential approve <"$1"' - "$RUNNER_TEMP/approve"
+          check 'the Keychain answers' "$(ask saved.invalid)" username=keychain
+          check 'nothing saved ends the command' "$(ask other.invalid | grep -c 'prompts disabled')" 1
+          # shellcheck disable=SC2016  # Expanded by the helper itself.
+          printf '#!/bin/sh\ncat >/dev/null\n[ "$1" != get ] || printf "username=own\\npassword=made-up\\n"\n' >"$RUNNER_TEMP/own-helper"
+          chmod +x "$RUNNER_TEMP/own-helper"
+          run git config --global credential.helper "$RUNNER_TEMP/own-helper"
+          check 'then a helper of your own' "$(ask other.invalid)" username=own
+          check 'after the Keychain' "$(ask saved.invalid)" username=keychain
+          run git config --global --replace-all credential.helper ''
+          run git config --global --add credential.helper "$RUNNER_TEMP/own-helper"
+          check 'an empty entry leaves the Keychain out' "$(ask saved.invalid)" username=own
+
+          # The default browser really asks for the page.
+          mkdir "$RUNNER_TEMP/page" && echo '<title>Fixture</title>' >"$RUNNER_TEMP/page/hello.html"
+          python3 -m http.server 8377 --bind 127.0.0.1 --directory "$RUNNER_TEMP/page" >"$RUNNER_TEMP/page.log" 2>&1 &
+          server=$!
+          sleep 2
+          open http://127.0.0.1:8377/hello.html
+          for _ in $(seq 60); do ! grep -q 'GET /hello.html' "$RUNNER_TEMP/page.log" || break; sleep 1; done
+          kill "$server"
+          check browser "$(grep -c 'GET /hello.html' "$RUNNER_TEMP/page.log" | sed 's/^[1-9][0-9]*$/asked/')" asked
+
+          # The name VS Code's settings use is the name macOS knows the fonts by.
+          family="$(sed -n 's/.*"editor.fontFamily": *"[^A-Za-z]*\([A-Za-z ]*\).*/\1/p' "$RUNNER_TEMP/moved home/agentbot/vscode/settings.universal.json")"
+          count="$(osascript -l JavaScript -e 'function run(a) { ObjC.import("AppKit"); const f = $.NSFontManager.sharedFontManager.availableMembersOfFontFamily(a[0]); return f.isNil() ? 0 : f.count }' "$family")"
+          check "the font '$family'" "$([ "$count" -gt 0 ] && echo found)" found
+
+          # Obsidian writes its own folder into a vault it has opened.
+          vault="$home/Test Vault"
+          mkdir -p "$vault" "$home/obsidian"
+          echo '# A note' >"$vault/Note.md"
+          jq -n --arg path "$vault" '{vaults: {"0123456789abcdef": {path: $path, ts: 1, open: true}}}' >"$home/obsidian/obsidian.json"
+          env HOME="$home" /Applications/Obsidian.app/Contents/MacOS/Obsidian --user-data-dir="$home/obsidian" >"$RUNNER_TEMP/obsidian.log" 2>&1 &
+          obsidian=$!
+          for _ in $(seq 60); do [ ! -d "$vault/.obsidian" ] || break; sleep 1; done
+          check 'Obsidian opens the vault' "$([ -d "$vault/.obsidian" ] && echo yes)" yes
+          check 'Obsidian is still running' "$(kill -0 "$obsidian" 2>/dev/null && echo yes)" yes
+          check 'the note is as it was' "$(cat "$vault/Note.md")" '# A note'
+          kill "$obsidian" || true
+          tail -5 "$RUNNER_TEMP/obsidian.log"
+          exit "$failed"
+
+      # Colima needs hardware virtualization. GitHub's arm64 runners report none
+      # (kern.hv_support 0), so there this only says that it was skipped.
+      - name: Portainer runs in Colima, where virtualization is available
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          NO_COLOR: '1'
+        run: |
+          set -o pipefail
+          home="$RUNNER_TEMP/dotfiles-home"
+          if [ "$(sysctl -n kern.hv_support)" != 1 ]; then
+            echo 'Skipped: this runner has no hardware virtualization.'
+            exit 0
+          fi
+          run() { env -u HOMEBREW_PREFIX PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$home" TERM=dumb "$@" </dev/null 2>&1; }
+          run DOTFILES_COMPONENTS=portainer /bin/bash "$home/dotfiles/install.sh" --install
+          run /opt/homebrew/bin/bash -lic '
+            dpot | sed "s/^Setup token: .*/Setup token: (hidden)/"
+            curl -ksSo /dev/null -w "portainer answered %{http_code}\n" https://localhost:9443
+            mkdir -p "$HOME/bind check" && echo shared >"$HOME/bind check/file"
+            docker run --rm -v "$HOME/bind check:/data" --entrypoint /portainer portainer/portainer-ce:lts --version
+            docker inspect --format "{{range .Mounts}}{{.Destination}}={{.Source}} {{end}}" portainer
+            dpotstop; colima stop; dpot; true'

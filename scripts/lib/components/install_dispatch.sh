@@ -9,6 +9,11 @@ _comp_install_git_identity() {
 _comp_install_system_packages() {
 	local tags
 	tags="$(comp_package_tags system_packages)"
+	if comp_uses_homebrew; then
+		# shellcheck disable=SC2086  # Component package tags are an internal word list.
+		brew_install_packages $tags
+		return
+	fi
 	# shellcheck disable=SC2086 # Component package tags are an internal word list.
 	apt_install_packages $tags || return $?
 	post_install_fixes || return $?
@@ -18,6 +23,12 @@ _comp_install_system_packages() {
 _comp_install_python() {
 	local tags
 	tags="$(comp_package_tags python)"
+	if comp_uses_homebrew; then
+		# shellcheck disable=SC2086  # Component package tags are an internal word list.
+		brew_install_packages $tags || return $?
+		python_libs_install
+		return
+	fi
 	# shellcheck disable=SC2086 # Component package tags are an internal word list.
 	apt_install_packages $tags
 }
@@ -95,14 +106,14 @@ _comp_install_github_cli() {
 }
 
 _comp_install_lazygit() {
-	if command -v lazygit >/dev/null 2>&1 && skip_unless_forced "lazygit already installed"; then
+	if lazy_cli_command lazygit >/dev/null 2>&1 && skip_unless_forced "lazygit already installed"; then
 		return 0
 	fi
 	install_lazygit_from_github
 }
 
 _comp_install_lazydocker() {
-	if command -v lazydocker >/dev/null 2>&1 && skip_unless_forced "lazydocker already installed"; then
+	if lazy_cli_command lazydocker >/dev/null 2>&1 && skip_unless_forced "lazydocker already installed"; then
 		return 0
 	fi
 	install_lazydocker_from_github
@@ -161,21 +172,30 @@ _comp_install_dotfiles() {
 	stow_dotfiles
 }
 
-# Components whose installer needs a usable apt index. When the refresh fails
+# Components whose installer needs a usable apt or Homebrew index. When the refresh fails
 # these cannot honestly be attempted; everything else on the list -- fonts,
 # nvm, the vendor CLIs, stow, the config writers -- is untouched by it.
-INSTALL_APT_INDEX_COMPONENTS=(system_packages python powershell docker)
+INSTALL_PACKAGE_INDEX_COMPONENTS=(system_packages python powershell docker)
 
-_install_needs_apt_index() {
+_install_needs_package_index() {
 	local key="$1" needed
-	for needed in "${INSTALL_APT_INDEX_COMPONENTS[@]}"; do
+	for needed in "${INSTALL_PACKAGE_INDEX_COMPONENTS[@]}"; do
 		[[ "$key" == "$needed" ]] && return 0
 	done
 	return 1
 }
 
 _run_install_preamble() {
-	if is_on system_packages || is_on python || is_on powershell; then
+	if comp_uses_homebrew; then
+		is_on system_packages || is_on python || is_on powershell || is_on docker || is_on obsidian || return 0
+		log_step 'Refresh Homebrew index'
+		if ! _run_quiet_command 'Homebrew index refresh' brew_refresh_index; then
+			log_warn 'Homebrew index refresh failed'
+			return 1
+		fi
+		log_ok 'Homebrew index refreshed'
+		declare -F log_component_rule >/dev/null 2>&1 && log_component_rule
+	elif is_on system_packages || is_on python || is_on powershell; then
 		log_step "Refresh apt indexes"
 		if _run_quiet_command "apt indexes refresh" sudo apt-get update -qq; then
 			# The update phase of the same run reads this instead of refreshing
@@ -224,6 +244,12 @@ _install_shell_notice() {
 		[[ "${INSTALL_COMPONENT_RESULT[dotfiles]:-}" == completed ]] || return 0
 	fi
 	echo ""
+	if comp_uses_homebrew; then
+		# The operator's shell may be zsh, where plain "bash" is Apple's 3.2.
+		echo "  Shell configuration changed. Run: exec $(command -v bash) -l"
+		echo "  New windows still start your login shell. docs/installation.md says how to start in Bash."
+		return 0
+	fi
 	echo "  Shell configuration changed. Run: exec bash -l"
 }
 
@@ -236,9 +262,13 @@ dotfiles_shell_config_snapshot() {
 }
 
 run_install() {
-	apt_check_sudo_compatibility || return $?
+	local key failures="${#COMP_REFUSED_REQUESTS[@]}" manager=apt
+	if comp_uses_homebrew; then
+		manager=Homebrew
+	else
+		apt_check_sudo_compatibility || return $?
+	fi
 
-	local key failures=0
 	declare -gA INSTALL_COMPONENT_RESULT=()
 	# A full update takes this before its repository step; a direct install
 	# starts here.
@@ -258,7 +288,8 @@ run_install() {
 	# section instead of folding it into whichever section is a remainder.
 	local prompt_started
 	prompt_started="$(_install_now_seconds)"
-	if declare -F sudo_prime >/dev/null 2>&1; then
+	# Nothing a Mac installs needs it.
+	if ! comp_uses_homebrew && declare -F sudo_prime >/dev/null 2>&1; then
 		sudo_prime || true
 	fi
 	declare -g DOTFILES_PASSWORD_WAIT_SECONDS=$(($(_install_now_seconds) - prompt_started))
@@ -281,10 +312,10 @@ run_install() {
 	# no report at all, while a component that fails is recorded and the run
 	# carries on. The apt-backed components cannot honestly be attempted, so
 	# they are marked and skipped; the rest of the run proceeds and reports.
-	local apt_index_failed=false
-	_run_install_preamble || apt_index_failed=true
-	if [[ "$apt_index_failed" == true ]]; then
-		log_warn "Skipping apt-backed components; the rest of the run continues."
+	local package_index_failed=false
+	_run_install_preamble || package_index_failed=true
+	if [[ "$package_index_failed" == true ]]; then
+		log_warn "Skipping ${manager}-backed components; the rest of the run continues."
 		declare -F log_component_rule >/dev/null 2>&1 && log_component_rule
 	fi
 
@@ -298,10 +329,10 @@ run_install() {
 		else
 			declare -F log_component_rule >/dev/null 2>&1 && log_component_rule
 		fi
-		if [[ "$apt_index_failed" == true ]] && _install_needs_apt_index "$key"; then
+		if [[ "$package_index_failed" == true ]] && _install_needs_package_index "$key"; then
 			INSTALL_COMPONENT_RESULT["$key"]=not-run
 			failures=$((failures + 1))
-			log_skip "Not run, apt index refresh failed: $key"
+			log_skip "Not run, ${manager} index refresh failed: $key"
 			continue
 		fi
 		started="$(_install_now_seconds)"
@@ -320,6 +351,9 @@ run_install() {
 	declare -F _step_spinner_stop >/dev/null 2>&1 && _step_spinner_stop
 
 	print_install_summary
+	for key in ${COMP_REFUSED_REQUESTS[@]+"${COMP_REFUSED_REQUESTS[@]}"}; do
+		log_warn "Not installed: $key is ${COMP_UNAVAILABLE[$key]}"
+	done
 	# Published as well as printed. A full update timed this phase by wrapping
 	# it, which started the clock before the sudo prompt -- so the same install
 	# reported "Install took 2m 04s" and "Dotfiles install 3m 17s" on one

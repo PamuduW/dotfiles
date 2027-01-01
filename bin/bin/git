@@ -1,7 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REAL_GIT="${DOTFILES_REAL_GIT:-/usr/bin/git}"
+REAL_GIT=/usr/bin/git
+if [[ "$OSTYPE" == darwin* ]]; then
+	# Apple's git can be a stub, and its Bash 3.2 cannot run the guards below.
+	brew_prefix="${HOMEBREW_PREFIX:-/opt/homebrew}"
+	REAL_GIT="$brew_prefix/bin/git"
+	if ((BASH_VERSINFO[0] < 5)); then
+		if [[ -x "$brew_prefix/bin/bash" ]]; then
+			exec "$brew_prefix/bin/bash" "$0" "$@"
+		fi
+		printf 'The Dotfiles git command needs Bash 5. Run: brew install bash\n' >&2
+		exit 127
+	fi
+fi
+REAL_GIT="${DOTFILES_REAL_GIT:-$REAL_GIT}"
 
 git_prefix=()
 # The argv as typed. Every handoff to real Git uses this, never the alias-

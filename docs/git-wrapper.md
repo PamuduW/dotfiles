@@ -61,8 +61,10 @@ submodules during commit.
 
 The Git configuration component sets recursive checkout/fetch/status behavior
 and checked submodule pushes. Windows GCM is used for HTTPS credentials when
-available; its absence does not erase an existing helper or block the submodule
-defaults.
+available, after any helper of your own; its absence does not block the
+submodule defaults. Earlier versions saved its path without escaping the space in
+`Program Files`, so Git could not run it. Installing the component again
+corrects that.
 
 It also adds declared patterns to Git's global ignore file: the path in
 `core.excludesFile`, or `~/.config/git/ignore` when that is unset. The patterns

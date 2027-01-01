@@ -129,6 +129,10 @@ _main_menu_dispatch() {
 		_main_menu_run_direct_action run_logs_flow
 		;;
 	restow)
+		if ! comp_is_available dotfiles; then
+			_main_menu_unavailable "  Dotfiles links are ${COMP_UNAVAILABLE[dotfiles]}. Nothing was changed."
+			return 1
+		fi
 		_main_menu_run_direct_action run_restow_flow
 		;;
 	github_token)

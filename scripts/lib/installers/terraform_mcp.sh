@@ -11,54 +11,26 @@
 # the zip is trusted. Dotfiles owns the executable and nothing else: no
 # Terraform Cloud token, no ~/.terraform.d configuration, no MCP registration.
 
+if ! declare -F terraform_mcp_command >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/managed_tool_state.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+fi
+
+if ! declare -F release_target >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 TERRAFORM_MCP_KEY_FINGERPRINT=C874011F0AB405110D02105534365D9472D7468F
 TERRAFORM_MCP_KEY_URL=https://www.hashicorp.com/.well-known/pgp-key.txt
 TERRAFORM_MCP_API=https://api.releases.hashicorp.com/v1/releases/terraform-mcp-server/latest
 TERRAFORM_MCP_RELEASES=https://releases.hashicorp.com/terraform-mcp-server
 
-terraform_mcp_install_path() { printf '%s\n' "$HOME/.local/bin/terraform-mcp-server"; }
-terraform_mcp_stamp() { printf '%s\n' "$HOME/.local/share/dotfiles/terraform_mcp.version"; }
-
-terraform_mcp_command() {
-	if command -v terraform-mcp-server >/dev/null 2>&1; then
-		command -v terraform-mcp-server
-	elif [[ -x "$(terraform_mcp_install_path)" ]]; then
-		terraform_mcp_install_path
-	else
-		return 1
-	fi
-}
-
-terraform_mcp_is_dotfiles_owned() {
-	local command_path stamp
-	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
-	[[ "$command_path" == "$(terraform_mcp_install_path)" ]] || return 1
-	stamp="$(terraform_mcp_stamp)"
-	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
-	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
-}
-
-# Its --version prints a banner line, then "Version: 1.4.1".
-terraform_mcp_version_of() {
-	local version
-	version="$("$1" --version 2>/dev/null | sed -n 's/^Version: *v\{0,1\}\([0-9][0-9A-Za-z.+-]*\)$/\1/p' | head -n1)"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 1
-	printf 'v%s\n' "$version"
-}
-
-terraform_mcp_installed_tag() {
-	local command_path
-	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
-	terraform_mcp_version_of "$command_path"
-}
-
-terraform_mcp_arch() {
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) printf 'amd64\n' ;;
-	aarch64 | arm64) printf 'arm64\n' ;;
-	*) return 1 ;;
-	esac
+# linux_amd64, linux_arm64 or darwin_arm64.
+terraform_mcp_platform() {
+	local target
+	target="$(release_target)" || return 1
+	printf '%s\n' "${target/ /_}"
 }
 
 # The latest stable version, such as 1.4.1.
@@ -77,15 +49,15 @@ print(version)
 ' <<<"$json"
 }
 
-# terraform_mcp_verified_digest <version> <arch> <directory>: prints the zip's
+# terraform_mcp_verified_digest <version> <platform> <directory>: prints the zip's
 # SHA-256 from a SHA256SUMS file whose signature checks out against the pinned
 # key. Fails, printing nothing, otherwise.
 terraform_mcp_verified_digest() {
-	local version="$1" arch="$2" directory="$3" sums signature status
+	local version="$1" platform="$2" directory="$3" sums signature status
 	sums="$directory/terraform-mcp-server_${version}_SHA256SUMS"
 	signature="$sums.72D7468F.sig"
 	command -v gpg >/dev/null 2>&1 || {
-		echo "  gpg is required to verify the Terraform MCP server release." >&2
+		echo "  gpg is required to verify the Terraform MCP server release; the system packages component installs it." >&2
 		return 1
 	}
 	curl -fsSL --max-time 60 -o "$sums" "$TERRAFORM_MCP_RELEASES/$version/${sums##*/}" || return 1
@@ -103,17 +75,17 @@ terraform_mcp_verified_digest() {
 		echo "  The Terraform MCP server checksums are signed by an unexpected key; refusing to install." >&2
 		return 1
 	}
-	awk -v name="terraform-mcp-server_${version}_linux_${arch}.zip" '$2 == name && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$sums" | grep -E '^[0-9a-f]{64}$'
+	awk -v name="terraform-mcp-server_${version}_${platform}.zip" '$2 == name && $1 ~ /^[0-9a-f]{64}$/ { print $1; exit }' "$sums" | grep -E '^[0-9a-f]{64}$'
 }
 
 terraform_mcp_install_release() {
-	local version="$1" arch tmp zip digest actual candidate install_path member
+	local version="$1" platform tmp zip digest actual candidate install_path member
 	local -a members=()
-	arch="$(terraform_mcp_arch)" || {
-		echo "  The Terraform MCP server installer supports only Linux amd64/arm64." >&2
+	platform="$(terraform_mcp_platform)" || {
+		echo "  The Terraform MCP server installer supports only Linux amd64/arm64 and Apple Silicon." >&2
 		return 1
 	}
-	for command_name in curl sha256sum unzip install gpg python3; do
+	for command_name in curl sha256sum unzip install python3; do
 		command -v "$command_name" >/dev/null 2>&1 || {
 			echo "  ${command_name} is required to install the Terraform MCP server." >&2
 			return 1
@@ -124,11 +96,11 @@ terraform_mcp_install_release() {
 	tmp="$(mktemp -d)" || return 1
 	trap '[[ -n "${tmp:-}" ]] && rm -rf -- "$tmp"' RETURN
 	log_step "Install Terraform MCP server v${version}"
-	digest="$(terraform_mcp_verified_digest "$version" "$arch" "$tmp")" || {
+	digest="$(terraform_mcp_verified_digest "$version" "$platform" "$tmp")" || {
 		echo "  Could not verify the Terraform MCP server v${version} release; nothing installed." >&2
 		return 1
 	}
-	zip="$tmp/terraform-mcp-server_${version}_linux_${arch}.zip"
+	zip="$tmp/terraform-mcp-server_${version}_${platform}.zip"
 	curl -fsSL --max-time 300 -o "$zip" "$TERRAFORM_MCP_RELEASES/$version/${zip##*/}" || {
 		echo "  Failed to download ${zip##*/}." >&2
 		return 1

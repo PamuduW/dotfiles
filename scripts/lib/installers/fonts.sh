@@ -1,9 +1,15 @@
 # shellcheck shell=bash
 
+if ! declare -F ubuntu_sans_mono_font_dir >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/managed_tool_state.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+fi
+
 # --quiet-current: say nothing when Windows already has the fonts, so a caller
 # that reports its own skip does not print a second one.
 install_ubuntu_sans_mono_windows() {
 	local font_dir="$1" quiet="${2:-}" script windows_dir encoded output rc=0
+	[[ "${OSTYPE:-}" != darwin* ]] || return 0
 	if [[ -z "${WSL_DISTRO_NAME:-}${WSL_INTEROP:-}" ]] ||
 		! command -v powershell.exe >/dev/null 2>&1 || ! command -v wslpath >/dev/null 2>&1; then
 		log_warn "Windows font installation unavailable; install Ubuntu Sans Mono on Windows manually if needed"
@@ -39,8 +45,9 @@ PYENCODE
 }
 
 install_ubuntu_sans_mono_fonts() {
-	local mode="${1:-}" font_parent="$HOME/.local/share/fonts"
-	local font_dir="$font_parent/ubuntu-sans-mono"
+	local mode="${1:-}" font_dir font_parent
+	font_dir="$(ubuntu_sans_mono_font_dir)"
+	font_parent="${font_dir%/*}"
 
 	if [[ "$mode" != --replace && -n "$mode" ]]; then
 		echo "  Unknown Ubuntu Sans Mono install option: $mode" >&2

@@ -50,13 +50,21 @@ upgrade_cursor_cli() {
 		upgrade_result_set skipped
 		return 0
 	fi
+	if cursor_cli_is_grok; then
+		log_skip "Cursor CLI moved to Grok Build, which updates itself"
+		upgrade_result_set skipped
+		return 0
+	fi
 	# Discarded rather than quieted: this failure is one the step handles, and
 	# _run_quiet_command prints the whole captured output when a command fails.
 	# An "unauthenticated" error block above a step that went on to reinstall
 	# successfully reads as a broken run. The warning below carries the status,
 	# and a fallback that also fails prints its own output.
 	before="$(cursor_installed_version)"
-	"$executable" update >/dev/null 2>&1 || update_rc=$?
+	# The channel keeps the Cursor CLI, also in later sessions; without it Cursor
+	# may move an account to Grok Build by itself. Moving stays possible with
+	# `cursor-agent update --channel grok`.
+	"$executable" update --channel cursor >/dev/null 2>&1 || update_rc=$?
 	if [[ $update_rc -eq 0 ]]; then
 		_upgrade_report_version_change 'Cursor CLI' "$before" "$(cursor_installed_version)"
 		return 0
@@ -489,7 +497,8 @@ upgrade_lazydocker() {
 
 # --- Ubuntu Sans Mono fonts — opt-in ---
 ubuntu_sans_mono_installed_version() {
-	local font_dir="$HOME/.local/share/fonts/ubuntu-sans-mono"
+	local font_dir
+	font_dir="$(ubuntu_sans_mono_font_dir)"
 	if [[ -d "$font_dir" ]] && compgen -G "${font_dir}/*.ttf" >/dev/null 2>&1; then
 		if [[ ! -L "$font_dir" && -f "${font_dir}/.version" && ! -L "${font_dir}/.version" ]]; then
 			cat "${font_dir}/.version"
@@ -525,7 +534,7 @@ upgrade_ubuntu_sans_mono() {
 		return 0
 	fi
 	if ! _version_gt "$latest" "$installed"; then
-		install_ubuntu_sans_mono_windows "$HOME/.local/share/fonts/ubuntu-sans-mono" --quiet-current || return $?
+		install_ubuntu_sans_mono_windows "$(ubuntu_sans_mono_font_dir)" --quiet-current || return $?
 		log_skip "Ubuntu Sans Mono fonts already up to date (${installed})"
 		upgrade_result_set already-current
 		return 0

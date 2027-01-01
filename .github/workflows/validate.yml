@@ -41,7 +41,7 @@ jobs:
           path: dotfiles-shared
       - name: Install shell tooling
         run: |
-          sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq
+          sudo apt-get update && sudo apt-get install -y shellcheck ripgrep jq stow
           pipx install 'zizmor==1.30.1'
       - name: Install shfmt
         env:
@@ -52,6 +52,27 @@ jobs:
       - name: Validate
         working-directory: dotfiles
         run: scripts/validate.sh
+
+  # The labs' container for a Mac, in a real Docker. GitHub's Macs cannot run
+  # one, so this uses Linux of the Mac's architecture, as Colima does, and x86.
+  labs:
+    name: Offline lab container (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      DOTFILES_TEST_LAB: container
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: uname -m && bash scripts/lab_container.sh setup
+      - run: bash tests/test_lab_container.sh
+      - run: bash tests/test_lab_shell.sh
+      - run: bash tests/test_cloud_lab.sh
 
   bootstrap:
     name: Fresh-machine bootstrap

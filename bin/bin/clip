@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
-# Copy stdin to Windows clipboard.  Usage: echo "text" | clip
+# Copy stdin to the Windows or Mac clipboard.  Usage: echo "text" | clip
+# pbcopy reads its input in the locale's encoding, and an app may set none.
+[[ "$OSTYPE" != darwin* ]] || LC_ALL=en_US.UTF-8 exec pbcopy
 # Full path so this works with appendWindowsPath=true in /etc/wsl.conf
 /mnt/c/Windows/System32/clip.exe "$@"

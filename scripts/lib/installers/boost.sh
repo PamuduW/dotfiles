@@ -13,13 +13,16 @@ if ! declare -F boost_command >/dev/null 2>&1; then
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
 
-boost_platform_arch() {
-	[[ "$(uname -s)" == Linux ]] || return 1
-	case "$(uname -m)" in
-	x86_64 | amd64) printf '%s\n' amd64 ;;
-	aarch64 | arm64) printf '%s\n' arm64 ;;
-	*) return 1 ;;
-	esac
+if ! declare -F release_target >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
+# linux-amd64, linux-arm64 or darwin-arm64.
+boost_platform() {
+	local target
+	target="$(release_target)" || return 1
+	printf '%s\n' "${target/ /-}"
 }
 
 check_boost_cli() {
@@ -37,16 +40,16 @@ check_boost_cli() {
 
 boost_install_release() {
 	local release_tag="$1" expected="$2"
-	local arch asset archive_url tmp archive actual install_path stamp candidate
+	local platform asset archive_url tmp archive actual install_path stamp candidate
 	install_path="$(boost_install_path)"
 	[[ ! -d "$install_path" ]] || return 1
 	stamp="$(boost_management_stamp)"
 
-	arch="$(boost_platform_arch)" || {
-		echo "  Boost ${release_tag} supports only Linux amd64/arm64 in this installer." >&2
+	platform="$(boost_platform)" || {
+		echo "  Boost ${release_tag} has no release this installer can use on this system." >&2
 		return 1
 	}
-	asset="boost-linux-${arch}.tar.gz"
+	asset="boost-${platform}.tar.gz"
 	archive_url="https://github.com/${BOOST_RELEASE_REPOSITORY}/releases/download/${release_tag}/${asset}"
 
 	for command_name in curl tar sha256sum install; do
@@ -126,8 +129,8 @@ install_boost_cli() {
 }
 
 boost_latest_release_metadata() {
-	local arch="$1" json asset
-	asset="boost-linux-${arch}.tar.gz"
+	local platform="$1" json asset
+	asset="boost-${platform}.tar.gz"
 	json="$(github_api_release_json "$BOOST_RELEASE_REPOSITORY")" || return 1
 	python3 -c '
 import json
@@ -152,13 +155,13 @@ raise SystemExit(1)
 }
 
 boost_sync_latest_release() {
-	local arch installed_tag latest_tag latest_digest
+	local platform installed_tag latest_tag latest_digest
 	local -a metadata=()
-	arch="$(boost_platform_arch)" || {
-		echo '  Boost supports only Linux amd64/arm64 in this installer.' >&2
+	platform="$(boost_platform)" || {
+		echo '  Boost has no release this installer can use on this system.' >&2
 		return 1
 	}
-	mapfile -t metadata < <(boost_latest_release_metadata "$arch")
+	mapfile -t metadata < <(boost_latest_release_metadata "$platform")
 	[[ "${#metadata[@]}" -eq 2 ]] || {
 		echo '  Could not verify the latest Boost release and published digest; preserving the installed binary.' >&2
 		return 1

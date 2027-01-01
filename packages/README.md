@@ -7,6 +7,27 @@ This folder holds the package list for the WSL/Debian/Ubuntu bootstrap.
 - `packages.txt`  
   The authoritative list of packages to install via `apt-get`.
 
+- `packages-macos.txt`
+  The Homebrew counterpart, in the same format, used on a Mac.
+
+## On a Mac
+
+Missing packages are installed by name. Ones already there are kept as they are
+until `dotfiles update`. If one fails, the others are still installed and the
+failures are named. The list leaves out:
+
+- what macOS or its command line tools already provide: compilers, `curl`,
+  `sqlite3`, `lsof`, `dig`, `nc`, `zip` and `unzip`
+- what exists only for Linux or WSL: `bubblewrap`, `lshw`, `strace`, `wslu`,
+  `xdg-utils`
+- `xlsx2csv`, which Homebrew does not have
+- LibreOffice and Inkscape, which are Mac applications rather than formulae
+- the Python libraries in the `@python` group. Homebrew does not have most of
+  them, so `scripts/lib/python_libs.sh` installs them with pip into your own
+  library folder (`~/Library/Python`), where `python3` finds them. Homebrew's
+  and Apple's Python folders are not written to. After Homebrew moves to a new
+  Python version, run the Python component again.
+
 ## Installer behavior
 
 `packages.txt` uses `# @tag` section headers (e.g. `@core`, `@cli`, `@python`, `@system`).

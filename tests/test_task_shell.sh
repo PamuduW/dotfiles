@@ -20,6 +20,7 @@ if ! command -v tmux >/dev/null; then
 fi
 
 expected_locale=${LC_ALL:-}
+tmux_dir="$(dirname -- "$(type -P tmux)")"
 # Give the disposable server no inherited client, configuration or credentials.
 tmux() {
 	[[ "${LC_ALL:-}" == "$expected_locale" ]] || exit 1
@@ -29,13 +30,14 @@ tmux() {
 		return
 		;;
 	esac
-	env -i HOME="$HOME" PATH=/usr/bin:/bin SHELL=/bin/bash tmux -S "$HOME/socket" -f /dev/null "$@"
+	env -i HOME="$HOME" PATH="/usr/bin:/bin:$tmux_dir" SHELL=/bin/bash tmux -S "$HOME/socket" -f /dev/null "$@"
 }
 unset TMUX
 tmux new-session -ds seed 'sleep 60' \; set-option -g default-command 'sleep 60' \; set-option -g base-index 1
 trap 'tmux kill-server || true; test_harness_cleanup' EXIT
 mkdir "$HOME/repo #{pid} example"
-cd "$HOME/repo #{pid} example"
+# tmux reports the real path, and a Mac's temporary folder is behind a link.
+cd -P "$HOME/repo #{pid} example"
 task-shell ABC-120
 task-shell ABC-12
 [[ "$(<"$HOME/action")" == 'attach-session -t =task-ABC-12' ]]

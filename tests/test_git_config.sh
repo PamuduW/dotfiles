@@ -54,11 +54,82 @@ test_detected_gcm_and_submodule_defaults_are_all_configured() (
 
 	configure_git_settings >/dev/null || return 1
 
-	[[ "$(git config --global --get credential.helper)" == '/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe' ]] || return 1
+	[[ "$(git config --global --get credential.helper)" == '/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe' ]] || return 1
 	[[ "$(git config --global --get submodule.recurse)" == true ]] || return 1
 	[[ "$(git config --global --get fetch.recurseSubmodules)" == on-demand ]] || return 1
 	[[ "$(git config --global --get push.recurseSubmodules)" == check ]] || return 1
 	[[ "$(git config --global --get status.submoduleSummary)" == true ]]
+)
+
+# A helper that records what Git asked it and answers with a made-up account.
+make_credential_helper() {
+	local path="$1" answer="$2"
+	mkdir -p "$(dirname "$path")"
+	# shellcheck disable=SC2016  # Expanded by the helper itself.
+	printf '#!/bin/sh\necho "$1" >>"$0.log"\ncat >/dev/null\n[ "$1" != get ] || printf "%%b" "%s"\n' "$answer" >"$path"
+	chmod +x "$path"
+}
+
+# What Git itself answers, never from a terminal, an editor or another helper.
+ask_git() {
+	printf 'protocol=https\nhost=example.invalid\n\n' |
+		env -u SSH_ASKPASS GIT_CONFIG_NOSYSTEM=1 GIT_ASKPASS='' GIT_TERMINAL_PROMPT=0 \
+			"${DOTFILES_REAL_GIT:-git}" credential fill 2>&1
+}
+
+test_git_can_run_the_helper_it_was_given() (
+	reset_git_config
+	local gcm="$TEST_HARNESS_ROOT/Program Files (x86)/git-credential-manager.exe"
+	make_credential_helper "$gcm" 'username=windows\npassword=made-up\n'
+	find_windows_git_credential_manager() { printf '%s\n' "$gcm"; }
+
+	# What earlier versions saved, which Git cannot run.
+	git config --global credential.helper "$gcm"
+	! ask_git >/dev/null || return 1
+
+	configure_git_settings >/dev/null || return 1
+	configure_git_settings >/dev/null || return 1
+	[[ "$(git config --global --get-all credential.helper | wc -l)" -eq 1 ]] || return 1
+	[[ "$(ask_git)" == *username=windows* ]]
+)
+
+test_personal_helpers_are_kept_and_asked_first() (
+	reset_git_config
+	local own="$TEST_HARNESS_ROOT/own-helper" gcm="$TEST_HARNESS_ROOT/gcm/git-credential-manager.exe"
+	make_credential_helper "$own" 'username=own\npassword=made-up\n'
+	make_credential_helper "$gcm" 'username=windows\npassword=made-up\n'
+	find_windows_git_credential_manager() { printf '%s\n' "$gcm"; }
+	git config --global --add credential.helper ''
+	git config --global --add credential.helper "$own"
+
+	configure_git_settings >/dev/null || return 1
+	[[ "$(git config --global --get-all credential.helper)" == $'\n'"$own"$'\n'"$gcm" ]] || return 1
+	[[ "$(ask_git)" == *username=own* ]] || return 1
+	[[ ! -e "$gcm.log" ]] || return 1
+
+	# It has nothing for this address, so the next one is asked.
+	make_credential_helper "$own" ''
+	[[ "$(ask_git)" == *username=windows* ]]
+)
+
+test_a_cancelled_access_prompt_ends_the_command() (
+	reset_git_config
+	local first="$TEST_HARNESS_ROOT/cancelled" second="$TEST_HARNESS_ROOT/next" output
+	make_credential_helper "$second" 'username=next\npassword=made-up\n'
+	find_windows_git_credential_manager() { return 1; }
+	configure_git_settings >/dev/null || return 1
+	git config --global --add credential.helper "$first"
+
+	# Cancelled without an answer: Git does not wait at a terminal instead.
+	make_credential_helper "$first" ''
+	! output="$(ask_git)" || return 1
+	[[ "$output" == *'terminal prompts disabled'* ]] || return 1
+
+	# A helper that says to stop is the last one asked.
+	make_credential_helper "$first" 'quit=1\n'
+	git config --global --add credential.helper "$second"
+	! output="$(ask_git)" || return 1
+	[[ "$output" == *'told us to quit'* && ! -e "$second.log" ]]
 )
 
 test_probe_distinguishes_complete_partial_and_incomplete_configuration() (
@@ -135,6 +206,9 @@ test_global_ignores_follow_core_excludes_file() (
 expect_success 'submodule defaults do not depend on Windows GCM' test_submodule_defaults_are_configured_without_gcm
 expect_success 'missing GCM preserves an existing credential helper' test_existing_helper_is_preserved_when_gcm_is_missing
 expect_success 'detected GCM is configured with all submodule defaults' test_detected_gcm_and_submodule_defaults_are_all_configured
+expect_success 'Git can run the Windows helper from a folder with a space' test_git_can_run_the_helper_it_was_given
+expect_success 'personal credential helpers are kept and asked first' test_personal_helpers_are_kept_and_asked_first
+expect_success 'a cancelled credential prompt ends the command' test_a_cancelled_access_prompt_ends_the_command
 expect_success 'Git configuration probe distinguishes full and partial states' test_probe_distinguishes_complete_partial_and_incomplete_configuration
 expect_success 'global ignores are added once and keep existing lines' test_global_ignores_are_added_once_and_keep_existing_lines
 expect_success 'global ignores follow core.excludesFile' test_global_ignores_follow_core_excludes_file

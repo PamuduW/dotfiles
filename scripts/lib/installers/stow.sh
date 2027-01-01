@@ -59,6 +59,7 @@ configure_wsl() {
 
 find_windows_git_credential_manager() {
 	local path
+	[[ "$OSTYPE" != darwin* ]] || return 1
 	local -a candidates=(
 		"/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe"
 		"/mnt/c/Program Files (x86)/Git/mingw64/bin/git-credential-manager.exe"
@@ -121,10 +122,14 @@ configure_git_settings() {
 	configure_git_submodule_defaults || return 1
 	configure_git_global_ignores || return 1
 	if gcm_path="$(find_windows_git_credential_manager)"; then
-		git config --global credential.helper "$gcm_path" || return 1
+		# Git hands this value to a shell, so the space in "Program Files" is
+		# escaped. Only an earlier Windows GCM entry is replaced: a helper of the
+		# operator's own stays, and is asked first.
+		git config --global --replace-all credential.helper "$(printf '%q' "$gcm_path")" \
+			'git-credential-manager(-core)?(\.exe)?$' || return 1
 		log_ok "Git credential helper: $gcm_path"
 	else
-		log_skip "Windows Git Credential Manager not found; HTTPS credential helper is optional"
+		log_skip "No Windows Git Credential Manager; any credential helper you already use is kept"
 	fi
 }
 
@@ -140,6 +145,15 @@ DOTFILES_BACKUP_DIR=''
 _dotfiles_managed_targets() {
 	printf '%s\n' bash/.bashrc bash/.bash_aliases readline/.inputrc \
 		bin/bin/ex bin/bin/clip bin/bin/ai-brief bin/bin/cloud-lab bin/bin/codex-rc bin/bin/git bin/bin/dotfiles
+	# It drives Windows, so only WSL gets it.
+	[[ "${COMP_PLATFORM:-}" != wsl ]] || printf 'bin/bin/keep-awake\n'
+}
+
+# stow_packages [stow option...]
+stow_packages() {
+	local -a skip=()
+	[[ "${COMP_PLATFORM:-}" == wsl ]] || skip=(--ignore='keep-awake')
+	stow "$@" "${skip[@]}" --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline
 }
 
 backup_existing_dotfiles() {
@@ -234,7 +248,7 @@ stow_dotfiles() (
 		[[ -e "$target" || -L "$target" ]] || vacant+=("$source")
 	done < <(_dotfiles_managed_targets)
 	log_step "Apply stow packages: bash, bin, readline"
-	stow --no-folding --dir "$DOTFILES_DIR" --target "$HOME" bash bin readline || return $?
+	stow_packages --no-folding || return $?
 	if [[ -L "$HOME/bin/claude-rc" ]]; then
 		obsolete="$(readlink -- "$HOME/bin/claude-rc")" || return 1
 	fi
@@ -245,7 +259,7 @@ stow_dotfiles() (
 )
 
 ensure_bash_profile_sources_bashrc() {
-	local bash_profile="$HOME/.bash_profile"
+	local bash_profile="$HOME/.bash_profile" hidden
 
 	# A new ~/.bash_profile would stop bash reading ~/.profile, and with it
 	# the PATH entries ~/.profile adds for non-interactive login shells.
@@ -255,6 +269,16 @@ ensure_bash_profile_sources_bashrc() {
 		return 0
 	fi
 
+	# Bash reads only the first of these, so a new file has to load the one it
+	# would otherwise hide.
+	if [[ ! -e "$bash_profile" ]]; then
+		for hidden in .bash_login .profile; do
+			[[ -e "$HOME/$hidden" ]] || continue
+			# shellcheck disable=SC2016  # Write a portable literal for the target shell.
+			printf '. "$HOME/%s"\n' "$hidden" >"$bash_profile" || return 1
+			break
+		done
+	fi
 	touch "$bash_profile" || return 1
 
 	# shellcheck disable=SC2016  # Search for and write literal shell source lines.

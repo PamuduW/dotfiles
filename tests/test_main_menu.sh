@@ -10,6 +10,8 @@ source "$TEST_DIR/lib/harness.sh"
 test_harness_init
 
 # Source only the owned menu units; dependencies are stubbed per test.
+# shellcheck source=scripts/lib/components/registry.sh
+source "$REPO_DIR/scripts/lib/components/registry.sh"
 # shellcheck source=scripts/menus/main.sh
 source "$REPO_DIR/scripts/menus/main.sh"
 # shellcheck source=scripts/lib/repo_update.sh

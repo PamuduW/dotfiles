@@ -66,8 +66,12 @@ def task_name(value):
 
 
 def git(*args):
+    program = "/usr/bin/git"
+    if sys.platform == "darwin":
+        # Apple's git can be a stub that only offers to install developer tools.
+        program = os.environ.get("HOMEBREW_PREFIX", "/opt/homebrew") + "/bin/git"
     result = subprocess.run(
-        ["/usr/bin/git", "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
+        [program, "--no-optional-locks", "-c", "core.fsmonitor=false", *args],
         env={
             "PATH": "/usr/bin:/bin",
             "HOME": os.path.expanduser("~"),

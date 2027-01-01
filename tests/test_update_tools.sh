@@ -411,7 +411,7 @@ test_boost_update_reconciles_only_dotfiles_owned_binary() (
 	boost_installed_version() { printf 'boost v0.12.5\n'; }
 	boost_installed_tag() { printf 'v0.12.5\n'; }
 	boost_cli_is_dotfiles_owned() { return 0; }
-	boost_platform_arch() { printf 'amd64\n'; }
+	boost_platform() { printf 'linux-amd64\n'; }
 	boost_latest_release_metadata() { printf 'v0.12.7\n%s\n' 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }
 	boost_install_release() { printf 'install:%s:%s\n' "$1" "$2" >>"$calls"; }
 
@@ -690,7 +690,8 @@ test_cursor_update_falls_back_to_official_installer() (
 	if ! _run_upgrade_step 'Cursor CLI' 'dotfiles update' upgrade_cursor_cli >"$output" 2>&1; then
 		return 1
 	fi
-	grep -Fqx 'agent:update' "$calls" || return 1
+	# The channel also keeps Cursor from moving this machine to Grok Build.
+	grep -Fqx 'agent:update --channel cursor' "$calls" || return 1
 	grep -Fq 'curl:-fsSL --proto =https --tlsv1.2 -o ' "$calls" || return 1
 	grep -Fq ' https://cursor.com/install' "$calls" || return 1
 	# The vendor installer's own narration is captured like every other install
@@ -700,6 +701,39 @@ test_cursor_update_falls_back_to_official_installer() (
 	grep -Fq 'self-update failed (exit 7); retrying with the official installer' "$output" || return 1
 	grep -Fq 'Cursor CLI reinstalled' "$output" || return 1
 	! grep -Fq '>> FAILED' "$output"
+)
+
+# On a machine that moved to Grok Build, `agent` is Grok's: the channel option
+# would move it back, and Cursor's installer would replace the command.
+test_a_switch_to_grok_build_is_left_alone() (
+	local kind machine calls result
+	for kind in link record; do
+		machine="$TEST_HARNESS_ROOT/grok-$kind"
+		calls="$machine/calls"
+		mkdir -p -- "$machine/home/.local/bin" "$machine/home/.grok/bin" "$machine/home/.cursor"
+		: >"$calls"
+		printf '#!/bin/sh\nprintf "agent:%%s\\n" "$*" >>"%s"\n' "$calls" >"$machine/home/.grok/bin/agent-host"
+		chmod +x -- "$machine/home/.grok/bin/agent-host"
+		if [[ "$kind" == link ]]; then
+			ln -s "$machine/home/.grok/bin/agent-host" "$machine/home/.local/bin/agent"
+		else
+			cp -- "$machine/home/.grok/bin/agent-host" "$machine/home/.local/bin/agent"
+			printf '{"state":"pending"}\n' >"$machine/home/.cursor/grok-switch.json"
+		fi
+		result="$(
+			unset CURSOR_CONFIG_DIR XDG_CONFIG_HOME
+			export HOME="$machine/home" PATH="$machine/home/.local/bin:/usr/bin:/bin"
+			export DOTFILES_NO_PROGRESS_ANIMATION=1 DOTFILES_FORCE_INSTALL=1
+			source "$REPO_DIR/scripts/lib/installers/cli_tools.sh"
+			run_vendor_shell_installer() { printf 'installer\n' >>"$calls"; }
+			skip_unless_forced() { return 1; }
+			_run_upgrade_step 'Cursor CLI' 'dotfiles update' upgrade_cursor_cli >"$machine/output" 2>&1 || exit 1
+			install_cursor_cli >>"$machine/output" 2>&1 || exit 1
+			printf '%s' "${UPGRADE_STEP_RESULT['Cursor CLI']:-}"
+		)" || return 1
+		[[ "$result" == skipped && ! -s "$calls" ]] || return 1
+		[[ "$(grep -Fc 'Grok Build' "$machine/output")" -eq 2 ]] || return 1
+	done
 )
 
 test_a_self_update_is_reported_by_its_versions() (
@@ -1007,6 +1041,7 @@ expect_success 'Node.js upgrade reports the observed version change' test_node_u
 expect_success 'Go upgrade stops when asdf install fails' test_go_upgrade_stops_when_asdf_install_fails
 expect_success 'Go reads asdf from where the installer put it' test_go_reads_asdf_from_where_the_installer_put_it
 expect_success 'Cursor update falls back to the official installer after agent update failure' test_cursor_update_falls_back_to_official_installer
+expect_success 'a machine that moved to Grok Build is left alone' test_a_switch_to_grok_build_is_left_alone
 expect_success 'a self-update is reported by its versions' test_a_self_update_is_reported_by_its_versions
 expect_success 'a Windows cursor is never executed' test_a_windows_cursor_is_never_executed
 expect_success 'the apt upgrade is quiet and reported as updated' test_the_apt_upgrade_is_quiet_and_reported_as_updated

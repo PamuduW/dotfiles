@@ -1,5 +1,22 @@
 # shellcheck shell=bash
-# Read package names from tagged sections in packages/packages.txt.
+# Read package names from the tagged sections of this host's package list.
+
+if ! declare -F platform_os >/dev/null 2>&1; then
+	if [[ -z "${DOTFILES_SHARED_LIB:-}" ]]; then
+		# shellcheck source=scripts/lib/shared_resolve.sh
+		source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/shared_resolve.sh"
+		dotfiles_shared_require "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)" || return 1
+	fi
+	# shellcheck source=/dev/null
+	source "$DOTFILES_SHARED_LIB/platform.sh"
+fi
+
+# package_manifest <checkout>: APT names, or Homebrew names on a Mac.
+package_manifest() {
+	local list=packages.txt
+	[[ "$(platform_os 2>/dev/null)" != darwin ]] || list=packages-macos.txt
+	printf '%s/packages/%s\n' "$1" "$list"
+}
 
 read_packages_by_tags() {
 	# Usage: read_packages_by_tags tag1 tag2 ...

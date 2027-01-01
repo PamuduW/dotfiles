@@ -36,8 +36,17 @@ if [[ $# -eq 1 && ("$1" == --help || "$1" == -h) ]]; then
 	exit 0
 fi
 
+# shellcheck source=scripts/lib/shared_resolve.sh
+source "$DOTFILES_DIR/scripts/lib/shared_resolve.sh"
+dotfiles_shared_require "$DOTFILES_DIR" || exit 1
+# shellcheck source=/dev/null
+source "$DOTFILES_SHARED_LIB/macos_session.sh"
+macos_session_enter "${BASH_SOURCE[0]}" "$@" || exit 1
+
+# shellcheck source=scripts/lib/package_metadata.sh
+source "$DOTFILES_DIR/scripts/lib/package_metadata.sh"
 # shellcheck disable=SC2034  # Consumed by sourced component/install modules.
-PKG_FILE="$DOTFILES_DIR/packages/packages.txt"
+PKG_FILE="$(package_manifest "$DOTFILES_DIR")"
 
 # shellcheck source=scripts/lib/action_log.sh
 source "$DOTFILES_DIR/scripts/lib/action_log.sh"
@@ -144,12 +153,12 @@ _dotfiles_dispatch_mode() {
 }
 
 main() {
-	if ! command -v apt-get >/dev/null 2>&1; then
+	local mode=""
+
+	if ! comp_uses_homebrew && ! command -v apt-get >/dev/null 2>&1; then
 		echo "Error: apt-get not found. This installer targets Debian/Ubuntu." >&2
 		exit 1
 	fi
-
-	local mode=""
 
 	# Reset, then set from the flag alone. An exported DOTFILES_FORCE_REINSTALL
 	# would otherwise force every non-interactive run silently -- the hazard

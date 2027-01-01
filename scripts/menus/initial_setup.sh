@@ -65,7 +65,7 @@ _apply_noninteractive_git_defaults() {
 
 _run_setup_header() {
 	printf '\n'
-	ui_print_header "WSL Dotfiles setup" ""
+	ui_print_header "$(comp_uses_homebrew && echo macOS || echo WSL) Dotfiles setup" ""
 	printf '  Log file: %s\n' "$LOG_FILE"
 }
 

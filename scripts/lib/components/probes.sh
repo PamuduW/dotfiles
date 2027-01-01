@@ -6,6 +6,10 @@ if ! declare -F codex_cli_install_state >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/managed_tool_state.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
 fi
+if ! declare -F _docker_on_mac >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/docker.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/docker.sh"
+fi
 if ! declare -F py_service_available >/dev/null 2>&1; then
 	if [[ -z "${DOTFILES_SHARED_LIB:-}" ]]; then
 		# shellcheck source=scripts/lib/shared_resolve.sh
@@ -15,6 +19,10 @@ if ! declare -F py_service_available >/dev/null 2>&1; then
 	# shellcheck source=/dev/null
 	source "$DOTFILES_SHARED_LIB/py_service.sh"
 fi
+
+# macOS verifies a program the first time it starts, and yt-dlp unpacks itself
+# every time, so the usual limit of 3 seconds reports working tools as stalled.
+[[ "$OSTYPE" != darwin* ]] || : "${COMP_PROBE_TIMEOUT_SECONDS:=10}"
 
 _comp_probe_capture() {
 	local output_name="$1" timeout_seconds="$2" captured='' rc
@@ -218,6 +226,8 @@ collect_component_probe_results() {
 # `python3` belongs to the optional `python` component, so a first setup that
 # deselects it prints its install summary with no interpreter.
 _COMP_PYTHON_PROBES=(ubuntu_sans_mono_fonts dotfiles wsl_conf git_identity git_credential)
+# The Python one looks only where Linux keeps fonts.
+[[ "${OSTYPE:-}" != darwin* ]] || _COMP_PYTHON_PROBES=("${_COMP_PYTHON_PROBES[@]:1}")
 # What the stream writes where such a probe's result will go.
 _COMP_PROBE_PENDING=$'\x02'
 
@@ -254,16 +264,22 @@ _collect_component_probes() {
 	# added their time to the command rather than hiding it, which is the whole
 	# reason the Bash side probes in parallel at all.
 	local -A answered=()
-	local pending=false
-	if _comp_probe_is_stock && py_service_send probe "${DOTFILES_DIR:-$PWD}" \
-		< <(printf '%s\n' "${_COMP_PYTHON_PROBES[@]}"); then
+	local pending=false key
+	local -a python_keys=()
+	# An unavailable component is never probed, here either.
+	for key in "${_COMP_PYTHON_PROBES[@]}"; do
+		if comp_is_available "$key"; then python_keys+=("$key"); fi
+	done
+	if _comp_probe_is_stock && ((${#python_keys[@]} > 0)) &&
+		py_service_send probe "${DOTFILES_DIR:-$PWD}" \
+			< <(printf '%s\n' "${python_keys[@]}"); then
 		pending=true
 	fi
 
 	mapfile -t _probes < <(_component_probe_stream "$enabled_only" "$pending")
 
 	if [[ "$pending" == true ]]; then
-		local key result
+		local result
 		while IFS=$'\x1f' read -r key result; do
 			[[ -n "$key" ]] || continue
 			answered["$key"]="$result"
@@ -368,7 +384,7 @@ _COMP_VERSION_PROBES=(
 	'nodejs|node|node|node|--version||node |nvm'
 	'direnv|direnv|direnv|direnv|version|||'
 	'docker|docker|docker|docker|--version|||'
-	'cursor_cli|cursor/agent|cursor cli|agent cursor|--version|||'
+	'cursor_cli|cursor/agent|cursor cli|agent cursor-agent|--version|||'
 	'claude_cli|claude|claude cli|claude|--version|||'
 	'antigravity_cli|agy|antigravity cli|agy|--version|[0-9]+\.[0-9]+\.[0-9]+||'
 )
@@ -377,6 +393,10 @@ _COMP_VERSION_PROBES=(
 if ! declare -F tool_resolve >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/tool_resolve.sh
 	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/lib/tool_resolve.sh"
+fi
+if ! declare -F python_libs_missing >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/python_libs.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/python_libs.sh"
 fi
 if ! declare -F read_packages_by_tags >/dev/null 2>&1; then
 	# shellcheck source=scripts/lib/package_metadata.sh
@@ -498,7 +518,7 @@ _comp_apt_available() {
 # adds after "<n> apt packages", and everything else is decided in the reading.
 _comp_probe_apt_packages_for_component() {
 	local component="$1" missing_label="$2" clean_suffix="${3:-}"
-	local pkg_file="${PKG_FILE:-${DOTFILES_DIR:-}/packages/packages.txt}"
+	local pkg_file="${PKG_FILE:-$(package_manifest "${DOTFILES_DIR:-}")}"
 	local package_count=0 tags queried=0
 	local -a packages=() installed_names=() available_names=()
 
@@ -634,7 +654,41 @@ _comp_classify_apt_packages() {
 	printf 'installed|%s%s\n' "$clean_detail" "$aside"
 }
 
+# The Homebrew side of the same question. Worded here rather than classified:
+# there are no renames and no release without a package to tell apart.
+_comp_probe_homebrew_packages() {
+	local component="$1" pkg_file="${PKG_FILE:-$(package_manifest "${DOTFILES_DIR:-}")}" listed tags name missing=0
+	local -a packages=()
+	local -A installed=()
+	tags="$(comp_package_tags "$component")"
+	# shellcheck disable=SC2086  # Component package tags are an internal word list.
+	listed="$(PKG_FILE="$pkg_file" read_packages_by_tags $tags 2>/dev/null)" || {
+		printf 'missing|%s not found\n' "${pkg_file##*/}"
+		return 0
+	}
+	mapfile -t packages <<<"$listed"
+	listed="$(_comp_probe_bounded "$(_comp_package_probe_timeout)" brew list --formula -1 2>/dev/null)" || {
+		printf 'check|package state unknown (Homebrew did not answer)\n'
+		return 0
+	}
+	while IFS= read -r name; do
+		[[ -z "$name" ]] || installed["$name"]=1
+	done <<<"$listed"
+	for name in "${packages[@]}"; do
+		[[ -n "${installed[$name]+x}" ]] || missing=$((missing + 1))
+	done
+	if ((missing > 0)); then
+		printf 'missing|%d of %d packages not installed\n' "$missing" "${#packages[@]}"
+	else
+		printf 'installed|%d Homebrew packages\n' "${#packages[@]}"
+	fi
+}
+
 _comp_probe_system_packages() {
+	if comp_uses_homebrew; then
+		_comp_probe_homebrew_packages system_packages
+		return
+	fi
 	_comp_probe_apt_packages_for_component system_packages packages
 }
 
@@ -654,6 +708,20 @@ _comp_classify_python_runtime() {
 	fi
 }
 
+_comp_probe_python_homebrew() {
+	local row missing
+	row="$(_comp_probe_homebrew_packages python)"
+	if [[ "$row" != installed\|* ]]; then
+		printf '%s\n' "$row"
+	elif ! missing="$(python_libs_missing 2>/dev/null)"; then
+		printf 'check|library state unknown (python3 did not answer)\n'
+	elif [[ -n "$missing" ]]; then
+		printf 'missing|libraries not installed: %s\n' "${missing//$'\n'/, }"
+	else
+		printf 'installed|pipx, %d libraries; python3 pip venv ready\n' "${#PYTHON_LIBS[@]}"
+	fi
+}
+
 # Interrogation. The branch below is on raw answers, not on a reading: a working
 # runtime is the precondition for asking about packages at all.
 _comp_probe_python() {
@@ -668,6 +736,10 @@ _comp_probe_python() {
 	fi
 
 	if ((python3_present && pip_ok && venv_ok)); then
+		if comp_uses_homebrew; then
+			_comp_probe_python_homebrew
+			return
+		fi
 		_comp_probe_apt_packages_for_component python 'Python packages' '; python3 pip venv ready'
 		return
 	fi
@@ -906,6 +978,12 @@ _comp_probe_go() {
 	local timeout_seconds="${COMP_PROBE_TIMEOUT_SECONDS:-3}"
 	local go_present=0 go_rc=0 go_raw=''
 	local asdf_present=0 asdf_rc=0 asdf_raw=''
+	local PATH="$PATH"
+
+	# A shell that did not read .bashrc still has the Go that asdf installed.
+	if ! command -v asdf >/dev/null 2>&1 && [[ -x "$HOME/.asdf/bin/asdf" ]]; then
+		PATH="$HOME/.asdf/bin:$HOME/.asdf/shims:$PATH"
+	fi
 
 	if command -v go >/dev/null 2>&1; then
 		go_present=1
@@ -961,6 +1039,15 @@ _comp_probe_portainer() {
 	fi
 	_comp_probe_capture name "$timeout_seconds" docker ps -a \
 		--filter 'name=^/portainer$' --format '{{.Names}}' || rc=$?
+	# A Mac has no docker group to blame: Docker is stopped, or was never started.
+	if _docker_on_mac && [[ -z "$name" && "$rc" -ne 0 && "$rc" -ne 124 ]]; then
+		if docker_mac_never_started; then
+			printf 'missing|Docker has not been started yet\n'
+		else
+			printf 'check|Docker is not running\n'
+		fi
+		return 0
+	fi
 	comp_classify portainer 1 "$rc" "$name"
 }
 
@@ -978,7 +1065,7 @@ _comp_classify_ubuntu_sans_mono_fonts() {
 
 _comp_probe_ubuntu_sans_mono_fonts() {
 	local font_dir count='' ver='' present=0
-	font_dir="$HOME/.local/share/fonts/ubuntu-sans-mono"
+	font_dir="$(ubuntu_sans_mono_font_dir)"
 
 	if [[ -d "$font_dir" ]] && compgen -G "${font_dir}/*.ttf" >/dev/null 2>&1; then
 		present=1
@@ -987,12 +1074,25 @@ _comp_probe_ubuntu_sans_mono_fonts() {
 		[[ -f "${font_dir}/.version" ]] && ver="$(cat "${font_dir}/.version")"
 	fi
 
+	if [[ "$present" == 0 && "${OSTYPE:-}" == darwin* ]]; then
+		printf 'missing|fonts not in ~/Library/Fonts/ubuntu-sans-mono\n'
+		return 0
+	fi
 	comp_classify ubuntu_sans_mono_fonts "$present" "$count" "$ver"
 }
 
-# Local state only: the installed .deb, or an obsidian on PATH that is not it.
+# Local state only: the app on a Mac, the installed .deb, or an obsidian on PATH that is not it.
 _comp_probe_obsidian() {
 	local ver='' path='' found=0 owned=0
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		if path="$(obsidian_mac_app)"; then
+			ver="$(obsidian_mac_version "$path")"
+			printf 'installed|%s (updates itself)\n' "${ver:-$path}"
+		else
+			printf 'missing|Obsidian.app not in Applications\n'
+		fi
+		return 0
+	fi
 	ver="$(dpkg-query -W -f='${Status}\t${Version}\n' obsidian 2>/dev/null |
 		awk -F'\t' '$1 == "install ok installed" { print $2 }')"
 	if [[ -n "$ver" ]]; then
@@ -1020,8 +1120,10 @@ _comp_classify_stow_targets() {
 
 _comp_probe_dotfiles() {
 	local repo_dir="${DOTFILES_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)}"
-	local target expected missing=0
+	local target expected missing=0 wsl_only=''
+	[[ "${COMP_PLATFORM:-}" != wsl ]] || wsl_only="$HOME/bin/keep-awake|$repo_dir/bin/bin/keep-awake"
 	while IFS='|' read -r target expected; do
+		[[ -n "$target" ]] || continue
 		if [[ ! -L "$target" || "$(readlink -f "$target" 2>/dev/null || true)" != "$expected" ]]; then
 			missing=$((missing + 1))
 		fi
@@ -1036,6 +1138,7 @@ $HOME/bin/cloud-lab|$repo_dir/bin/bin/cloud-lab
 $HOME/bin/codex-rc|$repo_dir/bin/bin/codex-rc
 $HOME/bin/git|$repo_dir/bin/bin/git
 $HOME/bin/dotfiles|$repo_dir/bin/bin/dotfiles
+$wsl_only
 EOF
 	comp_classify stow_targets "$missing"
 }
@@ -1160,7 +1263,9 @@ status_print_suggestions() {
 		printf '    Install what is missing:  dotfiles menu  (Install Dotfiles)\n'
 	((check_count > 0)) &&
 		printf '    Re-check after updating:  dotfiles update\n'
-	printf '    Repair stow links only:   dotfiles restow\n'
+	if comp_is_available dotfiles; then
+		printf '    Repair stow links only:   dotfiles restow\n'
+	fi
 	return 1
 }
 
@@ -1210,7 +1315,7 @@ print_install_summary() {
 		# Never attempted, so whatever the probe found is what was already on
 		# the machine -- saying "installed" here would credit the run for it.
 		not-run)
-			detail="not run (apt index refresh failed); $detail"
+			detail="not run ($(comp_uses_homebrew && echo Homebrew || echo apt) index refresh failed); $detail"
 			result=check
 			;;
 		esac

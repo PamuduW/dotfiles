@@ -42,6 +42,17 @@ tool_resolve() {
 	return 1
 }
 
+# Cursor's CLI can move a machine to Grok Build, which then owns `agent`. Cursor
+# leaves a record of it; Grok's own installer leaves only the link.
+cursor_cli_is_grok() {
+	local binary config="${CURSOR_CONFIG_DIR:-}"
+	[[ -n "$config" ]] || config="${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/cursor}"
+	[[ ! -e "${config:-$HOME/.cursor}/grok-switch.json" ]] || return 0
+	binary="$(tool_resolve 'agent cursor-agent')" || return 1
+	binary="$(readlink -f -- "$binary" 2>/dev/null)" || return 1
+	[[ "${binary##*/}" == agent-host* ]]
+}
+
 # Print a tool's raw version output, or return 1 when it cannot be read.
 #
 # This deliberately does not pipe into head: `cmd --version | head -n1` reports

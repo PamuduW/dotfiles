@@ -20,7 +20,7 @@ log_skip() { :; }
 github_latest_release_version() { _github_latest_version "$@"; }
 log_warn() { :; }
 log_ok() { :; }
-_linux_github_arch_suffix() { echo x86_64; }
+linux_release_arch() { echo amd64; }
 _github_latest_version() {
 	echo query >>"$log"
 	echo "${latest:-2.108.0}"

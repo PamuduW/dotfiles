@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Keep the Windows screen awake from WSL until Ctrl+C.
+# Usage: keep-awake [seconds-between-nudges]   (default 60)
+set -euo pipefail
+
+interval="${1:-60}"
+if ! [[ "$interval" =~ ^[1-9][0-9]*$ ]]; then
+	echo "usage: keep-awake [seconds]" >&2
+	exit 2
+fi
+if ! command -v powershell.exe >/dev/null; then
+	echo "keep-awake: powershell.exe is not on PATH; Windows interop must be on." >&2
+	exit 1
+fi
+
+read -r -d '' ps <<'PS' || true
+$k = Add-Type -Name K -Namespace W -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
+# ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED: no display or system sleep.
+# In decimal, because PowerShell 5.1 reads 0x80000003 as a negative number.
+$null = $k::SetThreadExecutionState([uint32]2147483651)
+# The screen saver ignores the flag above, so also press F15 (an unused key) to reset the idle timer
+$sh = New-Object -ComObject WScript.Shell
+Write-Host "Keeping screen awake (nudge every $env:KA_INTERVAL s). Ctrl+C to stop."
+while ($true) { $sh.SendKeys('{F15}'); Start-Sleep -Seconds ([int]$env:KA_INTERVAL) }
+PS
+
+export KA_INTERVAL="$interval"
+export WSLENV="${WSLENV:+$WSLENV:}KA_INTERVAL"
+exec powershell.exe -NoProfile -NonInteractive -Command "$ps"

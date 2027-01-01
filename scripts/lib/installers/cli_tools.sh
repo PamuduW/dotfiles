@@ -8,9 +8,21 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
 # shellcheck source=scripts/lib/tool_resolve.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/tool_resolve.sh"
 
+if ! declare -F platform_os >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
+
 install_node_via_nvm() {
 	local NVM_DIR="${HOME}/.nvm"
 	local NVM_MIN_NODE="24"
+
+	# Only a shell that read .bashrc has nvm's Node on PATH. Without this, setup
+	# run from any other shell would install over the one nvm already has.
+	if ! command -v node >/dev/null 2>&1 && [[ -s "$NVM_DIR/nvm.sh" ]]; then
+		# shellcheck source=/dev/null
+		. "$NVM_DIR/nvm.sh" || true
+	fi
 
 	if command -v node >/dev/null 2>&1; then
 		local current_major
@@ -60,7 +72,8 @@ ensure_asdf_installed() {
 			return 1
 		}
 
-		local arch
+		local os arch
+		os="$(platform_os)" || return 1
 		case "$(uname -m)" in
 		x86_64 | amd64) arch="amd64" ;;
 		aarch64 | arm64) arch="arm64" ;;
@@ -78,7 +91,7 @@ ensure_asdf_installed() {
 			return 1
 		}
 
-		tarball_name="asdf-v${tag}-linux-${arch}.tar.gz"
+		tarball_name="asdf-v${tag}-${os}-${arch}.tar.gz"
 		tarball_url="https://github.com/asdf-vm/asdf/releases/download/v${tag}/${tarball_name}"
 		command -v sha256sum >/dev/null 2>&1 || {
 			echo "  sha256sum is required to verify the asdf release." >&2
@@ -92,7 +105,7 @@ ensure_asdf_installed() {
 		tmp="$(mktemp -d "$asdf_dir/bin/.asdf.XXXXXX")" || return 1
 		trap '[[ -n "${tmp:-}" ]] && rm -rf -- "$tmp"' RETURN
 		if ! github_curl -fsSL -o "$tmp/asdf.tar.gz" "$tarball_url"; then
-			echo "  Failed to download asdf. Check TLS trust in WSL or retry after fixing CA certificates." >&2
+			echo "  Failed to download asdf. Check TLS trust, or retry after fixing CA certificates." >&2
 			return 1
 		fi
 		actual_sha256="$(sha256sum "$tmp/asdf.tar.gz" | awk '{print $1}')"
@@ -151,6 +164,10 @@ install_go_via_asdf() {
 }
 
 install_cursor_cli() {
+	if cursor_cli_is_grok; then
+		log_skip "Cursor CLI moved to Grok Build; its agent command is kept"
+		return 0
+	fi
 	# `agent` and `cursor-agent` are what Cursor's installer creates; `cursor`
 	# is the editor launcher, and under WSL that name resolves to the Windows
 	# one, which made this skip on every fresh machine.
@@ -329,6 +346,9 @@ install_codex_cli() {
 		active="$(codex_active_command)"
 		codex_migrate_nvm_installations || {
 			printf '  Migration did not complete; original active Codex path: %s\n' "${active:-unknown}" >&2
+			if [[ -n "${HOMEBREW_PREFIX:-}" && "$active" == "$HOMEBREW_PREFIX"/* ]]; then
+				printf '%s\n' '  Homebrew installed it. Leave this component off to keep it, or run: brew uninstall --cask codex' >&2
+			fi
 			printf '%s\n' '  See README.md#codex-cli-migration.' >&2
 			return 1
 		}
@@ -369,6 +389,12 @@ install_powershell() {
 		return 0
 	fi
 
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		# shellcheck disable=SC2046  # Component package tags are an internal word list.
+		brew_install_packages $(comp_package_tags powershell)
+		return $?
+	fi
+
 	if [[ ! -f /etc/os-release ]]; then
 		echo "  Could not detect OS version (/etc/os-release missing)." >&2
 		return 1
@@ -398,7 +424,7 @@ install_powershell() {
 	# HTTPS transport is built into supported modern apt releases; the legacy
 	# apt-transport-https package is unnecessary and may not exist on newer systems.
 	_run_quiet_command 'PowerShell prerequisites' \
-		sudo apt-get -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 install -y wget software-properties-common || return $?
+		sudo apt-get -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 install -y wget || return $?
 
 	if [[ ! -f /etc/apt/sources.list.d/microsoft-prod.list && ! -f /etc/apt/sources.list.d/microsoft-prod.sources ]]; then
 		local deb_file
@@ -440,7 +466,7 @@ install_powershell() {
 }
 
 install_direnv() (
-	local arch asset json metadata latest expected installed='' tmp='' actual
+	local os arch asset json metadata latest expected installed='' tmp='' actual
 	local bin_path="$HOME/.local/bin/direnv"
 	for prerequisite in curl python3 sha256sum; do
 		command -v "$prerequisite" >/dev/null 2>&1 || {
@@ -448,6 +474,7 @@ install_direnv() (
 			return 1
 		}
 	done
+	os="$(platform_os)" || return 1
 	case "$(uname -m)" in
 	x86_64 | amd64) arch=amd64 ;;
 	aarch64 | arm64) arch=arm64 ;;
@@ -458,7 +485,7 @@ install_direnv() (
 		return 1
 		;;
 	esac
-	asset="direnv.linux-$arch"
+	asset="direnv.$os-$arch"
 	json="$(github_api_release_json direnv/direnv)" || return 1
 	metadata="$(python3 -c '
 import json, re, sys

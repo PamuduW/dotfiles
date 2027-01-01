@@ -349,7 +349,8 @@ test_powershell_skips_a_release_with_no_microsoft_feed() (
 		builtin command "$@"
 	}
 	apt_package_is_available() { [[ "$1" != powershell ]]; }
-	sudo() { :; }
+	# Debian 13 dropped this package, which nothing here uses.
+	sudo() { [[ "$*" != *software-properties-common* ]]; }
 	wget() { :; }
 	# Runs the command, like the real wrapper: this test is about the feed
 	# fallback, not about where apt's output goes.
@@ -838,7 +839,7 @@ test_release_manifest_must_name_the_selected_archive() (
 	local calls="$TEST_HARNESS_ROOT/release-installer.calls"
 	: >"$calls"
 	github_latest_release_version() { printf '1.2.3\n'; }
-	_linux_github_arch_suffix() { printf 'x86_64\n'; }
+	_github_arch_suffix() { printf 'x86_64\n'; }
 	log_step() { :; }
 	github_curl() {
 		local output='' arg

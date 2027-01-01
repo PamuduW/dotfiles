@@ -8,6 +8,10 @@ fi
 
 # shellcheck source=scripts/lib/managed_tool_state.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+if ! declare -F release_target >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/arch.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/arch.sh"
+fi
 # shellcheck source=scripts/lib/installers/activation.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/activation.sh"
 # shellcheck source=scripts/lib/tool_resolve.sh
@@ -39,7 +43,7 @@ _install_lazy_from_github() {
 	tmp="$(mktemp -d)" || return 1
 	# shellcheck disable=SC2064  # Capture this invocation's temp path now for RETURN cleanup.
 	trap "rm -rf -- '$tmp'; trap - RETURN" RETURN
-	arch_suffix="$(_linux_github_arch_suffix)" || return 1
+	arch_suffix="$(_github_arch_suffix)" || return 1
 	tarball="${binary}_${ver}_${platform}_${arch_suffix}.tar.gz"
 	github_curl -fsSL -o "$tmp/$tarball" \
 		"https://github.com/jesseduffield/${binary}/releases/download/v${ver}/${tarball}" || return $?
@@ -69,8 +73,17 @@ _install_lazy_from_github() {
 	log_ok "$binary v${ver} installed at $install_path"
 }
 
-install_lazygit_from_github() { _install_lazy_from_github lazygit linux; }
-install_lazydocker_from_github() { _install_lazy_from_github lazydocker Linux; }
+# The two projects capitalise the system name differently.
+install_lazygit_from_github() {
+	local os
+	os="$(platform_os)" || return 1
+	_install_lazy_from_github lazygit "$os"
+}
+install_lazydocker_from_github() {
+	local os
+	os="$(platform_os)" || return 1
+	_install_lazy_from_github lazydocker "${os^}"
+}
 
 _gh_fresh_target() {
 	local path active
@@ -86,8 +99,7 @@ _gh_publish() (
 	local arch asset digest tmp hash metadata backup previous='{}'
 	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
 	umask 077
-	arch="$(_linux_github_arch_suffix)" || return 1
-	[[ "$arch" != x86_64 ]] || arch=amd64
+	arch="$(linux_release_arch)" || return 1
 	asset="gh_${version}_linux_${arch}.tar.gz"
 	digest="$(github_release_asset_sha256 cli/cli "$asset" "v$version")" || return 1
 	[[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1

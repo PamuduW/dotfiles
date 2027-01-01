@@ -32,6 +32,11 @@ session or run `newgrp docker`, then verify `docker version`. Dotfiles can fall
 back to `sudo docker`, but persistent user access requires refreshed group
 membership.
 
+On a Mac `sudo` is never used for Docker. `Cannot connect to the Docker daemon`
+there means Docker is stopped: run `colima start`, or open your Docker app. If
+pulls fail with `docker-credential-desktop` not found, a removed Docker Desktop
+left `credsStore` in `~/.docker/config.json`; delete that line.
+
 ## Portainer
 
 Portainer starts out stopped. A managed replacement preserves whether the

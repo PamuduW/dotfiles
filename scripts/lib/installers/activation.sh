@@ -6,6 +6,12 @@ activate_managed_install() (
 	local staged="$1" destination="$2" link="$3" stamp="$4" executable="$5" version="$6" stamp_mode="${7:-0644}"
 	local staged_device destination_device target backup link_tmp='' stamp_tmp='' started=0 committed=0 had_destination=0
 	local had_link=0 had_stamp=0
+	local lock
+	# Of two runs at once, one found the program moved aside by the other and
+	# failed. The lock is on the folder, so no file is left, and it goes when
+	# this subshell ends.
+	exec {lock}<"$(dirname -- "$destination")" || return 1
+	flock -w 120 "$lock" || return 1
 	[[ ! -L "$destination" && ! -d "$link" && ! -d "$stamp" ]] || return 1
 	if [[ -e "$destination" ]]; then
 		had_destination=1

@@ -198,18 +198,20 @@ boost_installed_tag() {
 # Boost is. Only this table differs between them.
 #
 # Row format: key|label|repository|asset|archive|binary|version-args
-#   asset    {arch} is amd64/arm64, {triple} is x86_64/aarch64, {arch_word} is
-#            64-bit/arm64, {arch_bits} is 64bit/ARM64, {aarch64_suffix} is
-#            empty/_aarch64, and {version} is the release tag without its v
+#   asset    {os} is linux/darwin, {os_name} is Linux/macOS, {arch} is
+#            amd64/arm64, {triple} is the Rust target, {arch_word} is
+#            64-bit/arm64, {arch_bits} is 64bit/ARM64, {yt_dlp_build} is
+#            linux/linux_aarch64/macos, and {version} is the release tag
+#            without its v
 #   archive  tar (gzip), zip, or raw (the asset is the binary itself)
 RELEASE_CLI_TOOLS=(
-	'kubeconform|Kubeconform|yannh/kubeconform|kubeconform-linux-{arch}.tar.gz|tar|kubeconform|-v'
-	'tflint|TFLint|terraform-linters/tflint|tflint_linux_{arch}.zip|zip|tflint|--version'
-	'zizmor|zizmor|zizmorcore/zizmor|zizmor-{triple}-unknown-linux-gnu.tar.gz|tar|zizmor|--version'
-	'vale|Vale|errata-ai/vale|vale_{version}_Linux_{arch_word}.tar.gz|tar|vale|--version'
-	'yt_dlp|yt-dlp|yt-dlp/yt-dlp|yt-dlp_linux{aarch64_suffix}|raw|yt-dlp|--version'
-	'trivy|Trivy|aquasecurity/trivy|trivy_{version}_Linux-{arch_bits}.tar.gz|tar|trivy|--version'
-	'infracost|Infracost|infracost/cli|infracost-linux-{arch}.tar.gz|tar|infracost|--version'
+	'kubeconform|Kubeconform|yannh/kubeconform|kubeconform-{os}-{arch}.tar.gz|tar|kubeconform|-v'
+	'tflint|TFLint|terraform-linters/tflint|tflint_{os}_{arch}.zip|zip|tflint|--version'
+	'zizmor|zizmor|zizmorcore/zizmor|zizmor-{triple}.tar.gz|tar|zizmor|--version'
+	'vale|Vale|errata-ai/vale|vale_{version}_{os_name}_{arch_word}.tar.gz|tar|vale|--version'
+	'yt_dlp|yt-dlp|yt-dlp/yt-dlp|yt-dlp_{yt_dlp_build}|raw|yt-dlp|--version'
+	'trivy|Trivy|aquasecurity/trivy|trivy_{version}_{os_name}-{arch_bits}.tar.gz|tar|trivy|--version'
+	'infracost|Infracost|infracost/cli|infracost-{os}-{arch}.tar.gz|tar|infracost|--version'
 )
 
 # release_cli_field <key> <label|repository|asset|archive|binary|version-args>
@@ -277,6 +279,44 @@ release_cli_is_dotfiles_owned() {
 	stamp="$(release_cli_management_stamp "$1")"
 	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
 	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
+}
+
+# --- Terraform MCP server ---
+
+terraform_mcp_install_path() { printf '%s\n' "$HOME/.local/bin/terraform-mcp-server"; }
+terraform_mcp_stamp() { printf '%s\n' "$HOME/.local/share/dotfiles/terraform_mcp.version"; }
+
+terraform_mcp_command() {
+	if command -v terraform-mcp-server >/dev/null 2>&1; then
+		command -v terraform-mcp-server
+	elif [[ -x "$(terraform_mcp_install_path)" ]]; then
+		terraform_mcp_install_path
+	else
+		return 1
+	fi
+}
+
+terraform_mcp_is_dotfiles_owned() {
+	local command_path stamp
+	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
+	[[ "$command_path" == "$(terraform_mcp_install_path)" ]] || return 1
+	stamp="$(terraform_mcp_stamp)"
+	[[ -f "$stamp" && ! -L "$stamp" ]] || return 1
+	[[ "$(<"$stamp")" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]
+}
+
+# Its --version prints a banner line, then "Version: 1.4.1".
+terraform_mcp_version_of() {
+	local version
+	version="$("$1" --version 2>/dev/null | sed -n 's/^Version: *v\{0,1\}\([0-9][0-9A-Za-z.+-]*\)$/\1/p' | head -n1)"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || return 1
+	printf 'v%s\n' "$version"
+}
+
+terraform_mcp_installed_tag() {
+	local command_path
+	command_path="$(terraform_mcp_command 2>/dev/null)" || return 1
+	terraform_mcp_version_of "$command_path"
 }
 
 # --- Chrome headless shell: the browser Archify's browser gate drives ---
@@ -481,4 +521,29 @@ _gh_local_state() {
 	[[ "${hash%% *}" == "$(jq -er '.binary_sha256' "$receipt")" ]] || return 1
 	tool_reports_version "$version" "$binary" --version || return 1
 	printf '%s|%s\n' "$version" "$owner"
+}
+
+# --- Ubuntu Sans Mono and Obsidian ---
+
+ubuntu_sans_mono_font_dir() {
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		printf '%s\n' "$HOME/Library/Fonts/ubuntu-sans-mono"
+	else
+		printf '%s\n' "$HOME/.local/share/fonts/ubuntu-sans-mono"
+	fi
+}
+
+# The app on a Mac, whoever installed it.
+obsidian_mac_app() {
+	local dir
+	for dir in "${DOTFILES_MAC_APPLICATIONS:-/Applications}" "$HOME/Applications"; do
+		[[ -d "$dir/Obsidian.app" ]] || continue
+		printf '%s\n' "$dir/Obsidian.app"
+		return 0
+	done
+	return 1
+}
+
+obsidian_mac_version() {
+	plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist" 2>/dev/null
 }

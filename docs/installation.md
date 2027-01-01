@@ -28,6 +28,38 @@ Token setup is optional. Choosing **Back** without saving, or running without
 a terminal and without a configured token, continues with GitHub's
 unauthenticated rate limit. A GitLab token does not raise GitHub's limits.
 
+### macOS
+
+Agentbot and the
+[Dotfiles components that work on a Mac](components.md#registry) install and
+update as on Linux. Both are tested on a GitHub macOS runner. What needs a
+person at a Mac, such as containers in Colima and sign-ins, has not been tried
+yet.
+
+Apple Silicon and [Homebrew](https://brew.sh) are required. Bootstrap installs
+nothing itself. It stops before cloning and prints the command for whatever is
+missing from this list:
+
+```bash
+brew install bash coreutils flock git grep python3
+```
+
+Agentbot also needs Node.js, which the Dotfiles `nodejs` component installs. macOS ships Bash 3.2, so a piped run prints a second
+command that uses Homebrew's Bash. GNU tools go first on `PATH` only inside
+Dotfiles and Agentbot processes.
+
+The linked shell files are for Homebrew's Bash. Dotfiles does not change your
+login shell or any zsh file, so new windows still start zsh, without these
+aliases or `~/.local/bin`. To use the setup in one window, run:
+
+```bash
+exec /opt/homebrew/bin/bash -l
+```
+
+To start every window that way, set the same program as the shell in your
+terminal's settings. Apple's own `/bin/bash` is version 3.2: it gets the `PATH`
+entries, then stops and names the command above.
+
 ### GitHub SSH for the memory vault
 
 When the memory URL uses `git@github.com:...` or `ssh://git@github.com/...`,
@@ -173,6 +205,9 @@ Important boundaries:
   backups under a unique `old_bash_*` directory in the Dotfiles checkout.
   If deployment fails, it restores originals to vacant paths. An occupied
   target keeps its current contents, and the error names the retained backup.
+- When Stow setup has to create `~/.bash_profile`, the new file first loads an
+  existing `~/.bash_login` or `~/.profile`, which Bash would otherwise stop
+  reading.
 - Vendor scripts are downloaded and checked before execution.
 - GitHub-release installers verify the selected archive checksum.
 - Dotfiles installs Graphify and Boost binaries only; Agentbot owns their agent
@@ -198,7 +233,8 @@ Stow manages these targets:
 ~/.bashrc
 ~/.bash_aliases
 ~/.inputrc
-~/bin/{dotfiles,git,ex,clip,codex-rc}
+~/bin/{dotfiles,git,ex,clip,ai-brief,cloud-lab,codex-rc}
+~/bin/keep-awake    (WSL only)
 ```
 
 ## After installation

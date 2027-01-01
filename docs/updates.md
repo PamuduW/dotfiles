@@ -50,6 +50,15 @@ Managed update modules cover apt, user-local GitHub CLI, Graphify, Boost, Kubeco
 Chrome headless shell, Node.js, npm,
 markdownlint-cli2, CSpell, Mermaid CLI, Playwright CLI, Cursor, Codex, Claude, Antigravity,
 lazygit, lazydocker, Go, Ubuntu Sans Mono fonts, Obsidian, and repository state.
+A step runs only where its component is available.
+
+On a Mac, Homebrew replaces the apt step. It refreshes the index, then upgrades
+only the packages listed in `packages/packages-macos.txt`, by name, including
+ones you installed yourself. Packages you pinned stay as they are, nothing is
+cleaned up, and `sudo` is not used. Homebrew may still upgrade a package that
+depends on one of these. A separate step upgrades the Python libraries Dotfiles
+lists, if they are in your own library folder. The preview does not look up newer
+versions, so it shows them as unchecked.
 
 Node and npm run before the npm CLI tools. The npm upgrade and retry
 instruction use one target lookup during apply. The summary retains the

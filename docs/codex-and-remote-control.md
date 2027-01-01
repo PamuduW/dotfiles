@@ -25,8 +25,8 @@ reports a download or installation failure honestly. A known upgrade must reach
 the advertised version before it is reported as successful.
 
 The documented installer endpoint returned HTTP 404 during verification on
-2026-10-24. This does not prevent an already-current Codex installation from
-passing the update check. Fresh installation and genuine upgrades still require
+2026-10-24 and worked again on 2026-12-30. A missing endpoint does not prevent
+an already-current Codex installation from passing the update check. Fresh installation and genuine upgrades still require
 the vendor download to work; no alternate URL or package-manager migration is
 chosen silently. See the [official CLI installation guide](https://learn.chatgpt.com/docs/cli).
 
@@ -44,6 +44,8 @@ DOTFILES_MIGRATE_NPM_CODEX=1 \
 
 Migration fails closed for unrelated commands, unverifiable package paths,
 missing npm, uninstall failures, or remaining commands/package directories.
+A Codex from Homebrew is one of these: Dotfiles keeps it, reports the component
+as failed and names the `brew uninstall` command.
 `dotfiles update` never implicitly authorizes npm removal.
 
 The completed machine-specific migration procedure is retained in the parent

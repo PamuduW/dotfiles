@@ -6,6 +6,14 @@
 # an Android-only .apk), so the newest release that ships the amd64 .deb is
 # chosen, and its SHA-256 must match the digest GitHub publishes for it.
 
+# On a Mac Homebrew installs the app, checking the digest its cask records, and
+# the app then updates itself. An Obsidian that is already there is kept.
+
+if ! declare -F obsidian_mac_app >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/managed_tool_state.sh
+	source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/managed_tool_state.sh"
+fi
+
 OBSIDIAN_RELEASE_REPOSITORY="obsidianmd/obsidian-releases"
 OBSIDIAN_DEB_PACKAGE="obsidian"
 
@@ -146,8 +154,27 @@ obsidian_sync_release() {
 	OBSIDIAN_SYNC_RESULT=updated
 }
 
+_install_obsidian_mac() {
+	local app
+	if app="$(obsidian_mac_app)"; then
+		log_skip "Obsidian already installed at ${app}; it updates itself"
+		return 0
+	fi
+	log_step 'Install Obsidian from Homebrew'
+	_run_quiet_command 'Obsidian install' _brew install --cask obsidian || return $?
+	app="$(obsidian_mac_app)" || {
+		echo '  Homebrew finished, but Obsidian.app is not in Applications.' >&2
+		return 1
+	}
+	log_ok "Obsidian $(obsidian_mac_version "$app") installed at ${app}"
+}
+
 install_obsidian() {
 	local external
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		_install_obsidian_mac
+		return $?
+	fi
 	if external="$(obsidian_external_path)"; then
 		log_warn "Obsidian already exists outside Dotfiles at ${external}; preserving it"
 		return 0
@@ -162,6 +189,14 @@ install_obsidian() {
 check_obsidian() {
 	local installed latest='' available='—' action
 	local -a metadata=()
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		if installed="$(obsidian_mac_app)"; then
+			printf 'Obsidian|%s|updates itself|%s\n' "$(obsidian_mac_version "$installed")" "$UPDATE_CHECK_EXTERNAL"
+		else
+			printf 'Obsidian|not installed|—|%s\n' "$UPDATE_CHECK_SKIP"
+		fi
+		return 1
+	fi
 	installed="$(obsidian_installed_version)"
 	case "$installed" in
 	'not installed') action="$UPDATE_CHECK_SKIP" ;;
@@ -184,6 +219,15 @@ check_obsidian() {
 }
 
 upgrade_obsidian() {
+	if [[ "${OSTYPE:-}" == darwin* ]]; then
+		if obsidian_mac_app >/dev/null; then
+			log_skip 'Obsidian updates itself'
+		else
+			log_skip 'Obsidian not installed'
+		fi
+		upgrade_result_set skipped
+		return 0
+	fi
 	if [[ -z "$(obsidian_deb_version)" ]]; then
 		if obsidian_external_path >/dev/null; then
 			log_skip 'Obsidian is externally managed; preserving it'

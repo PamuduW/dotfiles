@@ -25,4 +25,8 @@ fi
 # knew its checkout -- the dotfiles CLI always does -- left PKG_FILE unbound,
 # and the apt components then installed nothing while their probes still
 # reported "installed".
-export PKG_FILE="${PKG_FILE:-$DOTFILES_DIR/packages/packages.txt}"
+if ! declare -F package_manifest >/dev/null 2>&1; then
+	# shellcheck source=scripts/lib/package_metadata.sh
+	source "$DOTFILES_DIR/scripts/lib/package_metadata.sh"
+fi
+export PKG_FILE="${PKG_FILE:-$(package_manifest "$DOTFILES_DIR")}"

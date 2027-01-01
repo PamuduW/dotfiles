@@ -205,6 +205,34 @@ test_update_advances_an_owned_binary_and_its_stamp() (
 	[[ "$(<"$TEST_HARNESS_ROOT/result")" == already-current ]]
 )
 
+test_runs_at_once_take_turns() (
+	local archive digest round n child="$TEST_HARNESS_ROOT/one-run.sh" results="$TEST_HARNESS_ROOT/results"
+	cp "$(make_archive zizmor 2.0.0)" "$TEST_HARNESS_ROOT/served.tar.gz"
+	archive="$TEST_HARNESS_ROOT/served.tar.gz"
+	digest="$(sha256sum "$archive" | cut -d' ' -f1)"
+	# Separate processes: subshells would share $$, and with it a staged name.
+	cat >"$child" <<'SH'
+source "$1/scripts/lib/installers/logging.sh"
+source "$1/scripts/lib/installers/release_cli.sh"
+SERVED="$2" SERVED_DIGEST="$3"
+uname() { case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac; }
+release_cli_latest_release_metadata() { printf 'v2.0.0\n%s\n' "$SERVED_DIGEST"; }
+github_curl() { cp -- "$SERVED" "$3"; }
+release_cli_sync_latest_release zizmor 1
+SH
+	for round in 1 2 3 4 5; do
+		reset_home
+		own zizmor 1.0.0
+		: >"$results"
+		for n in 1 2 3; do
+			{ bash "$child" "$ROOT" "$archive" "$digest" >/dev/null 2>&1 && echo ok >>"$results"; } &
+		done
+		wait
+		[[ "$(grep -c ok "$results")" -eq 3 && "$(release_cli_installed_tag zizmor)" == v2.0.0 ]] || return 1
+		[[ "$(ls -A "$HOME/.local/bin")" == zizmor && "$(<"$HOME/.local/share/dotfiles/zizmor.version")" == v2.0.0 ]] || return 1
+	done
+)
+
 test_update_without_a_digest_preserves_the_binary() (
 	reset_home
 	own tflint 1.2.3
@@ -364,6 +392,7 @@ expect_success 'a binary reporting another version is refused' test_binary_repor
 expect_success 'an external binary is preserved, forced or not' test_external_binary_is_preserved_even_when_forced
 expect_success 'an owned binary is skipped unless forced, then reinstalled' test_owned_binary_is_skipped_unless_forced
 expect_success 'update advances an owned binary and its stamp' test_update_advances_an_owned_binary_and_its_stamp
+expect_success 'three runs at once all succeed and leave one tool' test_runs_at_once_take_turns
 expect_success 'update without a digest preserves the binary' test_update_without_a_digest_preserves_the_binary
 expect_success 'update skips missing and external tools' test_update_skips_missing_and_external_tools
 expect_success 'update check reports installed, available and action' test_update_check_reports_installed_available_and_action

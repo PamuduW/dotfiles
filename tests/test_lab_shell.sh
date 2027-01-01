@@ -7,7 +7,13 @@ declare -F lab-shell >/dev/null || {
 	echo 'missing lab-shell' >&2; exit 1
 }
 
-if [[ ! -x /usr/bin/bwrap ]] || ! /usr/bin/bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib64 /lib64 --symlink usr/lib /lib /usr/bin/true 2>/dev/null; then
+# DOTFILES_TEST_LAB=container checks the Mac's container instead, in a real
+# Docker. This is then a simulated Mac on Linux.
+pretend=:
+if [[ "${DOTFILES_TEST_LAB:-}" == container ]]; then
+	pretend='OSTYPE=darwin25'
+	OSTYPE=darwin25
+elif [[ ! -x /usr/bin/bwrap ]] || ! /usr/bin/bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib64 /lib64 --symlink usr/lib /lib /usr/bin/true 2>/dev/null; then
 	if lab-shell /bin/true; then exit 1; fi
 	echo 'ok - unavailable namespaces or Bubblewrap prevent lab execution'
 	exit 0
@@ -42,5 +48,5 @@ lab-shell bash -c 'exit 37' || status=$?
 [[ $status == 37 ]]
 printf 'ok - lab-shell isolates files, credentials and network and preserves stdin and status\n'
 cd "$repo"
-terminal=$(printf 'exit\n' | env -i PATH=/usr/bin:/bin HOME="$fixture" SHELL=/bin/bash TERM=xterm timeout 8 script -qec '/bin/bash --noprofile --norc -c "source ./bash/.bash_aliases && lab-shell"' /dev/null)
+terminal=$(printf 'exit\n' | env -i PATH=/usr/bin:/bin HOME="$fixture" SHELL=/bin/bash TERM=xterm timeout 8 script -qec '/bin/bash --noprofile --norc -c "source ./bash/.bash_aliases && '"$pretend"' && lab-shell"' /dev/null)
 [[ "$terminal" == *'[offline lab]'* ]]
