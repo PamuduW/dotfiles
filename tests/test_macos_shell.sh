@@ -162,6 +162,8 @@ test_commands_use_the_mac_programs() (
 	chmod +x "$MAC/bin/"*
 	[[ "$(on_mac "$MAC/home/bin/ex")" == 'open .' && "$(on_mac "$MAC/home/bin/ex" 'a b')" == 'open a b' ]] || return 1
 	[[ "$(echo hello | on_mac "$MAC/home/bin/clip")" == $'pbcopy \nhello' ]] || return 1
+	printf '#!/bin/sh\necho "$LC_ALL"\n' >"$MAC/bin/pbcopy"
+	[[ "$(echo hello | LC_ALL=C on_mac "$MAC/home/bin/clip")" == en_US.UTF-8 ]] || return 1
 	# Apple's python3 and git can be stubs that only offer an install dialog.
 	rm -- "$MAC/brew/bin/python3" "$MAC/brew/bin/git"
 	printf '#!/bin/sh\necho "brew-python $*"\n' >"$MAC/brew/bin/python3"

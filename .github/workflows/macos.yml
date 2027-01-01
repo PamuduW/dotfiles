@@ -570,12 +570,26 @@ jobs:
           bash skills/brainstorming/scripts/stop-server.sh "$session" | tee "$RUNNER_TEMP/stop.json"
           grep -q stopped "$RUNNER_TEMP/stop.json" || failed=1
           if [ -e "$session" ]; then echo "left behind: $session"; failed=1; fi
-          echo '== Copying says what is missing, and a preview works'
-          copy() { echo '**bold**' | env HOME="$home" "$home/bin/agentbot" copy jira "$@" 2>&1; }
-          if copy >"$RUNNER_TEMP/copy.log"; then failed=1; fi
-          cat "$RUNNER_TEMP/copy.log"
-          grep -q 'Mac clipboard is not supported yet' "$RUNNER_TEMP/copy.log" || failed=1
-          copy --preview | grep '<strong>bold</strong>' || failed=1
+          echo '== Copying gives a rich editor HTML and a plain one the source'
+          copy() { env -i HOME="$home" PATH=/usr/bin:/bin NO_COLOR=1 "$home/bin/agentbot" copy "$@" 2>&1; }
+          pasted() { LC_ALL=en_US.UTF-8 pbpaste; }
+          html() { osascript -e 'the clipboard as «class HTML»' 2>/dev/null | sed 's/.*HTML//; s/[^0-9A-F].*//' | xxd -r -p; }
+          check() { if [ "$2" = "$3" ]; then echo "ok $1"; else echo "WRONG $1: $2"; failed=1; fi; }
+          draft=$'**café 🧪** [site](https://example.org)\n\n- one\n\n| Task | State |\n| --- | --- |\n| Build | සමත් |\n\n```yaml\na:\n  b: 1  \n```'
+          copy jira <<<"$draft" || failed=1
+          check 'source text' "$(pasted)" "$draft"
+          html >"$RUNNER_TEMP/paste.html"
+          cat "$RUNNER_TEMP/paste.html"
+          for part in '<meta charset="utf-8">' '<strong>café 🧪</strong>' 'href="https://example.org"' '<li>one</li>' '<td>සමත්</td>' '  b: 1  '; do
+            grep -qF "$part" "$RUNNER_TEMP/paste.html" || { echo "missing: $part"; failed=1; }
+          done
+          copy excel <<<$'| Task | Sum |\n| --- | --- |\n| é | =1+1 |' || failed=1
+          check 'spreadsheet cells' "$(pasted)" $'Task\tSum\né\t\'=1+1'
+          check 'no old HTML left' "$(html)" ''
+          copy jira --preview <<<'**bold**' | grep '<strong>bold</strong>' || failed=1
+          check 'a preview copies nothing' "$(pasted | head -1)" $'Task\tSum'
+          echo 'café 🧪' | env -i HOME="$home" PATH=/usr/bin:/bin "$GITHUB_WORKSPACE/dotfiles/bin/bin/clip"
+          check 'clip without a locale' "$(pasted)" 'café 🧪'
           # Other people's skills cannot be fixed here, so these only warn.
           echo '== Every installed skill script, read by the system Bash and Python'
           count=0
