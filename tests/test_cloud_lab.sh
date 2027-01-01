@@ -21,7 +21,17 @@ mkdir "$HOME"
 session() {
 	timeout 25 script -qec "\"$launcher\" ${1:-ports}" /dev/null
 }
-if ! /usr/bin/bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib64 /lib64 --symlink usr/lib /lib /usr/bin/true 2>/dev/null; then
+# As in test_lab_shell.sh: the Mac's container, on a simulated Mac.
+if [[ "${DOTFILES_TEST_LAB:-}" == container ]]; then
+	launcher="$fixture/cloud-lab"
+	cat >"$launcher" <<END
+#!/usr/bin/python3 -I
+import runpy, sys
+sys.platform = "darwin"
+runpy.run_path("$root/scripts/cloud_lab.py", run_name="__main__")
+END
+	chmod +x "$launcher"
+elif ! /usr/bin/bwrap --unshare-all --ro-bind /usr /usr --symlink usr/lib64 /lib64 --symlink usr/lib /lib /usr/bin/true 2>/dev/null; then
 	rc=0
 	printf 'exit 0\n' | session || rc=$?
 	[[ $rc == 1 ]]

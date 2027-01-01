@@ -323,8 +323,10 @@ jobs:
           check ex "$(ex "$HOME" >/dev/null 2>&1; echo $?)" 0
           check 'ex, no such folder' "$(ex "$HOME/none" >/dev/null 2>&1; echo $?)" 1
           check 'browser is left to macOS' "${BROWSER:-unset}" unset
-          check 'lab-shell refuses' "$(lab-shell true 2>&1; echo $?)" $'lab-shell requires /usr/bin/bwrap. No command ran.\n127'
+          check 'lab-shell refuses' "$(lab-shell touch "$HOME/escaped" 2>&1 | grep -c 'No command ran')$(lab-shell true 2>/dev/null; echo $?)$(ls "$HOME/escaped" 2>/dev/null)" 1127
           check 'cloud-lab refuses' "$(cloud-lab --verify >/dev/null 2>&1; [ $? -ne 0 ] && echo yes)" yes
+          check 'cloud-lab setup refuses without Docker' "$(cloud-lab --setup 2>&1 | grep -c 'No command ran')" 1
+          check 'cloud-lab preview' "$(cloud-lab helm --preview | grep -c 'without network\|render enabled')" 2
           check 'codex-rc usage' "$(codex-rc wrong >/dev/null 2>&1; echo $?)" 64
           echo finished
           BASH

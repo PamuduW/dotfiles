@@ -38,9 +38,9 @@ puts Node on `PATH` itself: the nvm version already on it, or the exact default
 Dotfiles pins. A default such as `lts/*` is left to nvm. Go from asdf is on
 `PATH` there too; direnv's hook runs only in interactive shells.
 The shell files apply in Homebrew's Bash; see
-[macOS installation](installation.md#macos-in-progress). `clip` and `ex` use the
-Mac clipboard and Finder, and the offline labs refuse to open because they need
-Linux namespaces.
+[macOS installation](installation.md#macos). `clip` and `ex` use the
+Mac clipboard and Finder. The offline labs run in a container there, after
+`cloud-lab --setup`; see the [README](../README.md#offline-practice).
 
 Setup selects all components except Git identity, including Playwright CLI
 and the Terraform MCP server. The same default applies to unattended setup.

@@ -179,7 +179,7 @@ alert() {
 }
 
 lab-shell() {
-	if [[ ! -x /usr/bin/bwrap ]]; then
+	if [[ "$OSTYPE" != darwin* && ! -x /usr/bin/bwrap ]]; then
 		printf 'lab-shell requires /usr/bin/bwrap. No command ran.\n' >&2
 		return 127
 	fi
@@ -190,6 +190,10 @@ lab-shell() {
 		fi
 		# Give interactive Bash job control in its own terminal session.
 		set -- /usr/bin/script -qec 'PS1="[offline lab] \w > " exec /bin/bash --noprofile --norc -i' /dev/null
+	fi
+	if [[ "$OSTYPE" == darwin* ]]; then
+		/bin/bash "$DOTFILES_DIR/scripts/lab_container.sh" run "$@"
+		return
 	fi
 	# Close host files and sockets before entering the new namespaces.
 	/usr/bin/env -i PATH=/usr/bin:/bin HOME=/lab SHELL=/bin/bash LANG=C.UTF-8 \

@@ -1,7 +1,7 @@
-# WSL Bash dotfiles
+# Bash dotfiles for WSL and macOS
 
-An interactive Debian/Ubuntu WSL setup and maintenance environment built with
-Bash and GNU Stow.
+An interactive setup and maintenance environment for Debian or Ubuntu under
+WSL2 and for Apple Silicon Macs, built with Bash and GNU Stow.
 
 ## What you get
 
@@ -15,7 +15,9 @@ Bash and GNU Stow.
 
 ## Requirements
 
-- Debian or Ubuntu under WSL2.
+- Debian or Ubuntu under WSL2, or an Apple Silicon Mac with
+  [Homebrew](https://brew.sh) and a few of its packages; see
+  [macOS](docs/installation.md#macos).
 - Bash, Git, and network access for initial installation.
 - `sudo` access for selected system components.
 - A normal user-owned clone, conventionally at `$HOME/dotfiles`.
@@ -278,14 +280,31 @@ shares the host kernel, terminal streams and machine resources. Avoid
 untrusted code. Live cloud, cluster and AI sessions belong outside this
 lab. Existing shells and clients keep their current access.
 
-Requires a merged-/usr Linux layout with `/usr/lib64`, Bubblewrap at
+On Linux this requires a merged-/usr layout with `/usr/lib64`, Bubblewrap at
 `/usr/bin/bwrap`, Python 3 and working namespaces. Interactive use also
 needs `script` from util-linux. Setup errors stop the command. There is
 no fallback to running it on the host.
 
+On a Mac, `lab-shell` and `cloud-lab` use one throwaway container in the
+Linux virtual machine behind Docker. Set it up once while online:
+
+```bash
+colima start          # or start the Docker you already use
+cloud-lab --setup     # builds the image; again when an update asks for it
+```
+
+The container has no network, no host files, a read-only system, no
+privileges and an unprivileged user. `/lab` and `/tmp` are in memory and go
+with it. The recipe in `scripts/lab/Dockerfile` pins the base image and the
+checksums of kubectl and Helm. The tools are the Linux ones from that image,
+so their versions can differ from the Mac's. If Docker is stopped, is on
+another machine or has no lab image, nothing runs. Docker's virtual machine
+itself can see your home folder; the container cannot.
+`cloud-lab --verify` stays on Linux.
+
 ### Practice Kubernetes and cloud troubleshooting
 
-The Stow `bin` package includes `cloud-lab`. It uses the same Linux and
+The Stow `bin` package includes `cloud-lab`. It uses the same
 isolation prerequisites as `lab-shell` above. It starts a fresh offline
 terminal with a fictional Orders incident. No cluster or account is needed.
 After updating, run `dotfiles restow`. If you already have a separate
@@ -361,6 +380,8 @@ isolation. Normal practice does not mount this binary or sign in.
 ## Component summary
 
 The registry contains 36 components. Setup selects 35 by default and leaves Git identity unchecked.
+A Mac is offered all but WSL configuration and the separate GitHub CLI, which
+Homebrew installs with the system packages there.
 
 | Area | Components |
 |---|---|

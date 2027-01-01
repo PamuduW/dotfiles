@@ -14,10 +14,14 @@ from shlex import quote
 
 SYSTEM = ("/usr/bin", "/usr/lib", "/usr/lib64", "/usr/share")
 HELM = Path.home() / ".cache/dotfiles/cloud-lab/helm"
+ON_MAC = sys.platform == "darwin"
+CONTAINER = ("/bin/bash", str(Path(__file__).with_name("lab_container.sh")))
 HELM_SHA256 = "495480acb8eac352f544fbbc5dcc4fb945508587f9a97cc0150463608f2ef5d1"
 
 
 def has_helm():
+    if ON_MAC:
+        return True  # In the lab's image, which a checksum pins.
     if (
         HELM.parent.is_symlink()
         or HELM.is_symlink()
@@ -540,6 +544,11 @@ def main():
         action="store_true",
         help="check offline Codex context and isolation",
     )
+    modes.add_argument(
+        "--setup",
+        action="store_true",
+        help="on a Mac: build the lab's container image, once, while online",
+    )
     modes.add_argument("--list", action="store_true", help="list exercises")
     modes.add_argument(
         "--coach", action="store_true", help="print an unscored Cloud Coach prompt"
@@ -549,6 +558,13 @@ def main():
         for key, exercise in EXERCISES.items():
             print(f"{key:12} {exercise.title}")
         return 0
+    if args.setup:
+        if ON_MAC:
+            return subprocess.run([*CONTAINER, "setup"], check=False).returncode
+        print("No setup is needed here. The lab uses Bubblewrap.")
+        return 0
+    if args.verify and ON_MAC:
+        parser.error("--verify checks Codex on Linux. It is not available on a Mac.")
     topic, level = args.topic, args.level or 1
     if args.include_gke and topic not in ("daily", "random"):
         parser.error("--include-gke applies to daily or random practice")
@@ -578,7 +594,10 @@ def main():
     if args.preview:
         print(f"Unscored practice | cloud-lab {topic} --level {level}")
         print(f"{case.title} | offline | MCP: none | no host project or home")
-        print("Read-only:", *SYSTEM)
+        if ON_MAC:
+            print("Read-only: a container without network, in Docker's virtual machine")
+        else:
+            print("Read-only:", *SYSTEM)
         if topic == "helm":
             print(
                 "Helm render enabled (read-only /tools/helm)"
@@ -592,6 +611,11 @@ def main():
 
     if not args.verify and not (sys.stdin.isatty() and sys.stdout.isatty()):
         parser.error("Open an interactive terminal or use --preview or --verify.")
+    if ON_MAC:
+        lab = setup(topic, level, render) + INTERACTIVE
+        return subprocess.run(
+            [*CONTAINER, "run", "bash", "-euc", lab], check=False
+        ).returncode
     env = {
         "HOME": "/lab",
         "CODEX_HOME": "/lab/.codex",

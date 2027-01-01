@@ -28,12 +28,13 @@ Token setup is optional. Choosing **Back** without saving, or running without
 a terminal and without a configured token, continues with GitHub's
 unauthenticated rate limit. A GitLab token does not raise GitHub's limits.
 
-### macOS (in progress)
+### macOS
 
-macOS support is incomplete. Agentbot, and the
-[Dotfiles components that work on a Mac](components.md#registry), can be
-installed and updated. Both are tested on a GitHub macOS runner, not in an
-interactive Terminal.
+Agentbot and the
+[Dotfiles components that work on a Mac](components.md#registry) install and
+update as on Linux. Both are tested on a GitHub macOS runner. What needs a
+person at a Mac, such as containers in Colima and sign-ins, has not been tried
+yet.
 
 Apple Silicon and [Homebrew](https://brew.sh) are required. Bootstrap installs
 nothing itself. It stops before cloning and prints the command for whatever is
