@@ -349,7 +349,8 @@ test_powershell_skips_a_release_with_no_microsoft_feed() (
 		builtin command "$@"
 	}
 	apt_package_is_available() { [[ "$1" != powershell ]]; }
-	sudo() { :; }
+	# Debian 13 dropped this package, which nothing here uses.
+	sudo() { [[ "$*" != *software-properties-common* ]]; }
 	wget() { :; }
 	# Runs the command, like the real wrapper: this test is about the feed
 	# fallback, not about where apt's output goes.

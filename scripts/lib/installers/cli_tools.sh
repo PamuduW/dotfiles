@@ -420,7 +420,7 @@ install_powershell() {
 	# HTTPS transport is built into supported modern apt releases; the legacy
 	# apt-transport-https package is unnecessary and may not exist on newer systems.
 	_run_quiet_command 'PowerShell prerequisites' \
-		sudo apt-get -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 install -y wget software-properties-common || return $?
+		sudo apt-get -qq -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 install -y wget || return $?
 
 	if [[ ! -f /etc/apt/sources.list.d/microsoft-prod.list && ! -f /etc/apt/sources.list.d/microsoft-prod.sources ]]; then
 		local deb_file

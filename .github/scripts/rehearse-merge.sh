@@ -19,8 +19,13 @@ fi
 mac=0
 [[ "$OSTYPE" != darwin* ]] || mac=1
 repos=(dotfiles-shared dotfiles agentbot agentbot_skills)
-work="$(mktemp -d)"
+# Not under a link, as the Mac's own temporary folder is, and on GitHub's Linux
+# not in the runner's folder, which the new user cannot enter.
+parent=/tmp
+if ((mac)); then parent="$RUNNER_TEMP"; fi
+work="$(mktemp -d "$parent/rehearsal.XXXXXX")"
 chmod 755 "$work"
+cd "$work"
 failed=0
 ok() { printf 'ok - %s\n' "$1"; }
 bad() {
@@ -28,7 +33,7 @@ bad() {
 	failed=1
 }
 check() { if [[ "$2" == "$3" ]]; then ok "$1"; else bad "$1: $2"; fi; }
-root() { if ((EUID == 0)); then "$@"; else sudo --preserve-env=GITHUB_TOKEN "$@"; fi; }
+root() { if ((EUID == 0)); then "$@"; else sudo --preserve-env=GITHUB_TOKEN,DOTFILES_COMPONENTS "$@"; fi; }
 
 if ((mac)); then
 	home="$work/fresh home"
@@ -56,6 +61,19 @@ mkdir -p "$work/web/PamuduW"
 for repo in "${repos[@]}"; do
 	git clone -q --bare "https://github.com/PamuduW/$repo" "$work/web/PamuduW/$repo"
 done
+# Everything a person gets by accepting the menu, except what cannot run here:
+# a Docker service in a container, and a virtual machine on GitHub's Macs.
+mkdir "$work/source"
+for repo in dotfiles-shared dotfiles; do
+	git clone -q -b development "$work/web/PamuduW/$repo" "$work/source/$repo"
+done
+# shellcheck disable=SC2016  # Evaluated by the new shell.
+components="$("$BASH" -c '
+	source "$1/scripts/lib/components/registry.sh"
+	for key in "${COMP_KEYS[@]}"; do
+		[[ " $2 " == *" $key "* ]] || printf "%s," "$key"
+	done' _ "$work/source/dotfiles" "git_identity ${REHEARSAL_WITHOUT:-}")"
+export DOTFILES_COMPONENTS="${components%,}"
 bare() { git -c safe.directory='*' -C "$work/web/PamuduW/$1" "${@:2}"; }
 merge_all() {
 	local repo
@@ -82,6 +100,7 @@ class Git(http.server.BaseHTTPRequestHandler):
 
     def answer(self):
         path, _, query = self.path.partition("?")
+        path = path.replace(".git/", "/", 1)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         env = {
             "PATH": os.environ["PATH"], "GIT_PROJECT_ROOT": folder, "GIT_HTTP_EXPORT_ALL": "1",
@@ -208,7 +227,9 @@ if grep -Eq '(^|[^0-9])0 need attention' "$work/last.log"; then ok 'nothing need
 run 'Agentbot doctor' 0 as_user /bin/bash "$home/agentbot/bin/agentbot" doctor
 shell=/bin/bash
 if ((mac)); then shell=/opt/homebrew/bin/bash; fi
+login=-ic # Debian's own ~/.profile adds ~/.local/bin a second time.
+if ((mac)); then login=-lic; fi
 # shellcheck disable=SC2016  # Evaluated in the new shell.
-repeated="$(as_user "$shell" -lic 'printf "%s\n" "$PATH" | tr : "\n" | sort | uniq -d' | grep '^/' || true)"
+repeated="$(as_user "$shell" "$login" 'printf "%s\n" "$PATH" | tr : "\n" | sort | uniq -d' | grep '^/' || true)"
 check 'no folder is twice on PATH' "$repeated" ''
 exit "$failed"

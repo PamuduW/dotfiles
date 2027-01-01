@@ -27,8 +27,8 @@ jobs:
         include:
           - { mode: upgrade, system: ubuntu-24.04, runner: ubuntu-24.04 }
           - { mode: fresh, system: ubuntu-24.04, runner: ubuntu-24.04 }
-          - { mode: fresh, system: debian-13, runner: ubuntu-24.04, image: 'debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c' }
-          - { mode: fresh, system: macos-26, runner: macos-26 }
+          - { mode: fresh, system: debian-13, runner: ubuntu-24.04, image: 'debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c', without: 'docker portainer' }
+          - { mode: fresh, system: macos-26, runner: macos-26, without: portainer }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -36,6 +36,7 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
       MODE: ${{ matrix.mode }}
       IMAGE: ${{ matrix.image }}
+      REHEARSAL_WITHOUT: ${{ matrix.without }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,11 +44,11 @@ jobs:
       - name: Rehearse
         if: runner.os == 'Linux' && matrix.image == ''
         run: bash .github/scripts/rehearse-merge.sh "$MODE"
-      # Debian in a container has no Docker service, which its status reports.
+      # Debian in a container has no Docker service.
       - name: Rehearse in a container
         if: matrix.image != ''
         run: |
-          docker run --rm --env GITHUB_TOKEN --env GITHUB_ACTIONS --volume "$PWD:/rehearsal:ro" "$IMAGE" bash -c '
+          docker run --rm --env GITHUB_TOKEN --env GITHUB_ACTIONS --env REHEARSAL_WITHOUT --volume "$PWD:/rehearsal:ro" "$IMAGE" bash -c '
             apt-get update -qq &&
               apt-get install -y -qq curl git openssl procps python3 sudo util-linux >/dev/null &&
               bash /rehearsal/.github/scripts/rehearse-merge.sh "$1"' _ "$MODE"
